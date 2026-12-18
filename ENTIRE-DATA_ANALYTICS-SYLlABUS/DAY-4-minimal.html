@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 4: Conditional Statements — Classroom Deck</title>
+  <!-- Modern Stack via CDN: Tailwind CSS, React 18.3.1, Babel Standalone, D3.js 7.9.2 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'],
+            mono: ['Consolas', 'JetBrains Mono', 'Courier New', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.2/d3.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    .code-pre { font-family: Consolas, 'Courier New', monospace; tab-size: 4; line-height: 1.55; }
+    .mono-num { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    /* =========================================================================
+       RESPONSIVE D3.JS v7.9.2 STATIC BAR CHART (FILLS AVAILABLE SPACE CLEANLY)
+       ========================================================================= */
+    function MiniBarChart({ data, title, prefix = "", suffix = "", refLine = null, refLabel = "", className = "", darkMode }) {
+      const svgRef = useRef(null);
+      useEffect(() => {
+        if (!svgRef.current || !window.d3) return;
+        const svg = d3.select(svgRef.current);
+        svg.selectAll("*").remove();
+        const width = 520;
+        const height = 300;
+        const margin = { top: 28, right: 22, bottom: 40, left: 60 };
+        const iw = width - margin.left - margin.right;
+        const ih = height - margin.top - margin.bottom;
+
+        const g = svg.attr("viewBox", `0 0 ${width} ${height}`)
+          .attr("preserveAspectRatio", "xMidYMid meet")
+          .append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+        const maxData = d3.max(data, d => d.value) || 10;
+        const maxVal = Math.max(maxData, refLine || 0, 10) * 1.2;
+        const x = d3.scaleBand().domain(data.map(d => d.label)).range([0, iw]).padding(0.32);
+        const y = d3.scaleLinear().domain([0, maxVal]).range([ih, 0]);
+        const axisCol = darkMode ? "#94a3b8" : "#475569";
+        const gridCol = darkMode ? "#1e293b" : "#e2e8f0";
+        const valCol = darkMode ? "#f8fafc" : "#0f172a";
+
+        g.append("g").call(d3.axisLeft(y).ticks(5).tickSize(-iw).tickFormat(""))
+          .selectAll("line").attr("stroke", gridCol);
+        g.selectAll(".domain").remove();
+
+        g.append("g").attr("transform", `translate(0,${ih})`).call(d3.axisBottom(x))
+          .selectAll("text").attr("fill", axisCol).style("font-size", "13px").style("font-weight", "600");
+        g.append("g").call(d3.axisLeft(y).ticks(5).tickFormat(v => v >= 1000 ? `${v / 1000}k` : v))
+          .selectAll("text").attr("fill", axisCol).style("font-size", "12px");
+
+        g.selectAll("rect.bar").data(data).enter().append("rect")
+          .attr("class", "bar")
+          .attr("x", d => x(d.label)).attr("width", x.bandwidth())
+          .attr("y", d => y(d.value)).attr("height", d => ih - y(d.value))
+          .attr("rx", 6).attr("fill", d => d.color || "#38bdf8");
+
+        g.selectAll(".lbl").data(data).enter().append("text")
+          .attr("x", d => x(d.label) + x.bandwidth() / 2)
+          .attr("y", d => y(d.value) - 8).attr("text-anchor", "middle")
+          .attr("fill", valCol).style("font-size", "13px").style("font-weight", "700")
+          .text(d => `${prefix}${d.value >= 1000 ? d.value.toLocaleString("en-IN") : d.value}${suffix}`);
+
+        if (refLine !== null) {
+          g.append("line")
+            .attr("x1", 0).attr("x2", iw)
+            .attr("y1", y(refLine)).attr("y2", y(refLine))
+            .attr("stroke", "#fbbf24").attr("stroke-width", 2)
+            .attr("stroke-dasharray", "6,4");
+          if (refLabel) {
+            g.append("text")
+              .attr("x", iw - 2).attr("y", y(refLine) - 7)
+              .attr("text-anchor", "end")
+              .attr("fill", darkMode ? "#fbbf24" : "#b45309")
+              .style("font-size", "12px").style("font-weight", "700")
+              .text(refLabel);
+          }
+        }
+      }, [data, prefix, suffix, refLine, refLabel, darkMode]);
+
+      return (
+        <div className={`rounded-xl border p-4 flex flex-col min-h-0 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"} ${className}`}>
+          {title && <div className="text-xs font-mono uppercase tracking-wider text-sky-500 font-semibold mb-2 shrink-0">{title}</div>}
+          <div className="flex-1 flex items-center justify-center min-h-0">
+            <svg ref={svgRef} className="w-full h-full max-h-[380px] block" />
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       CODE BLOCK WITH 1-CLICK COPY (FULL-HEIGHT STRETCH FRIENDLY)
+       ========================================================================= */
+    function CodeBlock({ label, code, output, error, grow = false, darkMode }) {
+      const [copied, setCopied] = useState(false);
+      const copy = () => {
+        navigator.clipboard.writeText(code);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1200);
+      };
+      return (
+        <div className={`flex flex-col gap-2 min-h-0 ${grow ? "h-full" : ""}`}>
+          <div className={`rounded-xl border border-slate-800 overflow-hidden bg-slate-950 flex flex-col ${grow ? "flex-1" : ""}`}>
+            <div className="flex items-center justify-between px-4 py-2 bg-slate-900/90 border-b border-slate-800 text-xs font-mono text-slate-400 shrink-0">
+              <span>{label || "python"}</span>
+              <button onClick={copy} className="px-2.5 py-1 rounded bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-sky-400 font-semibold">
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <pre className={`code-pre p-4 text-sm sm:text-[15px] text-slate-100 overflow-x-auto m-0 ${grow ? "flex-1 flex flex-col justify-center" : ""}`}>{code}</pre>
+          </div>
+          {output && (
+            <div className={`rounded-xl border px-4 py-2.5 font-mono text-sm whitespace-pre-wrap shrink-0 ${
+              darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900"
+            }`}>
+              <span className="font-bold opacity-75">OUT: </span>{output}
+            </div>
+          )}
+          {error && (
+            <div className={`rounded-xl border px-4 py-2.5 font-mono text-sm whitespace-pre-wrap shrink-0 ${
+              darkMode ? "border-rose-900/70 bg-rose-950/30 text-rose-300" : "border-rose-300 bg-rose-50 text-rose-900"
+            }`}>
+              <span className="font-bold opacity-75">ERR: </span>{error}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       FULL-WIDTH VISUAL SVG: SEQUENTIAL vs BRANCHING CONTROL FLOW (SLIDE 02)
+       ========================================================================= */
+    function ControlFlowSVG({ darkMode }) {
+      const boxFill = darkMode ? "#0f172a" : "#f8fafc";
+      const boxStroke = darkMode ? "#334155" : "#cbd5e1";
+      const txt = darkMode ? "#f1f5f9" : "#0f172a";
+      const muted = darkMode ? "#94a3b8" : "#64748b";
+      return (
+        <div className={`rounded-xl border p-4 flex-1 flex flex-col min-h-0 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"}`}>
+          <div className="text-xs font-mono uppercase tracking-wider text-sky-500 font-semibold mb-2 shrink-0">
+            Execution Flow: Sequential (Days 2–3) vs. Branching (Day 4)
+          </div>
+          <div className="flex-1 flex items-center justify-center min-h-0">
+            <svg viewBox="0 0 920 260" className="w-full h-full max-h-[370px] block" preserveAspectRatio="xMidYMid meet">
+              <defs>
+                <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill={muted} />
+                </marker>
+              </defs>
+
+              {/* Left side: Sequential */}
+              <text x="155" y="24" textAnchor="middle" fill={muted} fontSize="13.5" fontWeight="700" fontFamily="Consolas, monospace">SEQUENTIAL (EVERY LINE RUNS)</text>
+              <rect x="55" y="42" width="200" height="46" rx="8" fill={boxFill} stroke={boxStroke} strokeWidth="1.8" />
+              <text x="155" y="70" textAnchor="middle" fill={txt} fontSize="14.5" fontFamily="Consolas, monospace">sales = 65000</text>
+              <line x1="155" y1="88" x2="155" y2="112" stroke={muted} strokeWidth="2" markerEnd="url(#arr)" />
+              <rect x="55" y="114" width="200" height="46" rx="8" fill={boxFill} stroke={boxStroke} strokeWidth="1.8" />
+              <text x="155" y="142" textAnchor="middle" fill={txt} fontSize="14.5" fontFamily="Consolas, monospace">bonus = sales * 0.1</text>
+              <line x1="155" y1="160" x2="155" y2="184" stroke={muted} strokeWidth="2" markerEnd="url(#arr)" />
+              <rect x="55" y="186" width="200" height="46" rx="8" fill={boxFill} stroke={boxStroke} strokeWidth="1.8" />
+              <text x="155" y="214" textAnchor="middle" fill={txt} fontSize="14.5" fontFamily="Consolas, monospace">print(bonus)</text>
+
+              {/* Divider */}
+              <line x1="310" y1="16" x2="310" y2="244" stroke={boxStroke} strokeWidth="1.5" strokeDasharray="5,5" />
+
+              {/* Right side: Conditional Branching */}
+              <text x="615" y="24" textAnchor="middle" fill="#38bdf8" fontSize="13.5" fontWeight="700" fontFamily="Consolas, monospace">CONDITIONAL BRANCHING (IF / ELSE)</text>
+
+              {/* Diamond */}
+              <polygon points="615,44 745,94 615,144 485,94" fill={darkMode ? "#0c4a6e" : "#e0f2fe"} stroke="#38bdf8" strokeWidth="2.2" />
+              <text x="615" y="99" textAnchor="middle" fill={txt} fontSize="14.5" fontWeight="700" fontFamily="Consolas, monospace">sales &gt;= target?</text>
+
+              {/* True branch */}
+              <line x1="485" y1="94" x2="425" y2="94" stroke="#10b981" strokeWidth="2.2" />
+              <line x1="425" y1="94" x2="425" y2="156" stroke="#10b981" strokeWidth="2.2" markerEnd="url(#arr)" />
+              <text x="455" y="83" textAnchor="middle" fill="#10b981" fontSize="13.5" fontWeight="700" fontFamily="Consolas, monospace">True</text>
+              <rect x="340" y="158" width="170" height="50" rx="8" fill={darkMode ? "#064e3b" : "#d1fae5"} stroke="#10b981" strokeWidth="1.8" />
+              <text x="425" y="188" textAnchor="middle" fill={darkMode ? "#a7f3d0" : "#065f46"} fontSize="14.5" fontWeight="700" fontFamily="Consolas, monospace">Target Met</text>
+
+              {/* False branch */}
+              <line x1="745" y1="94" x2="805" y2="94" stroke="#f43f5e" strokeWidth="2.2" />
+              <line x1="805" y1="94" x2="805" y2="156" stroke="#f43f5e" strokeWidth="2.2" markerEnd="url(#arr)" />
+              <text x="775" y="83" textAnchor="middle" fill="#f43f5e" fontSize="13.5" fontWeight="700" fontFamily="Consolas, monospace">False</text>
+              <rect x="720" y="158" width="170" height="50" rx="8" fill={darkMode ? "#4c0519" : "#ffe4e6"} stroke="#f43f5e" strokeWidth="1.8" />
+              <text x="805" y="188" textAnchor="middle" fill={darkMode ? "#fecdd3" : "#9f1239"} fontSize="14.5" fontWeight="700" fontFamily="Consolas, monospace">Below Target</text>
+
+              {/* Caption */}
+              <text x="615" y="240" textAnchor="middle" fill={muted} fontSize="13" fontFamily="Inter, Segoe UI, sans-serif">
+                Only one branch executes — the other block is skipped completely
+              </text>
+            </svg>
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       FULL-HEIGHT VISUAL SVG: NESTED IF DECISION TREE (SLIDE 08)
+       ========================================================================= */
+    function NestedTreeSVG({ darkMode }) {
+      const txt = darkMode ? "#f1f5f9" : "#0f172a";
+      const muted = darkMode ? "#94a3b8" : "#64748b";
+      return (
+        <div className={`rounded-xl border p-4 h-full flex flex-col min-h-0 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"}`}>
+          <div className="text-xs font-mono uppercase tracking-wider text-sky-500 font-semibold mb-2 shrink-0">
+            Nested Decision Tree (2 Gates)
+          </div>
+          <div className="flex-1 flex items-center justify-center min-h-0">
+            <svg viewBox="0 0 460 280" className="w-full h-full max-h-[410px] block" preserveAspectRatio="xMidYMid meet">
+              {/* Root gate */}
+              <rect x="135" y="12" width="190" height="40" rx="8" fill={darkMode ? "#0c4a6e" : "#e0f2fe"} stroke="#38bdf8" strokeWidth="2" />
+              <text x="230" y="37" textAnchor="middle" fill={txt} fontSize="13" fontWeight="700" fontFamily="Consolas, monospace">sales &gt;= target?</text>
+
+              {/* Connectors from root */}
+              <line x1="185" y1="52" x2="112" y2="100" stroke="#10b981" strokeWidth="2" />
+              <text x="130" y="72" fill="#10b981" fontSize="12" fontWeight="700" fontFamily="Consolas, monospace">True</text>
+              <line x1="275" y1="52" x2="358" y2="100" stroke="#f43f5e" strokeWidth="2" />
+              <text x="328" y="72" fill="#f43f5e" fontSize="12" fontWeight="700" fontFamily="Consolas, monospace">False</text>
+
+              {/* Level 2 left gate */}
+              <rect x="14" y="100" width="198" height="40" rx="8" fill={darkMode ? "#1e293b" : "#f1f5f9"} stroke="#34d399" strokeWidth="1.8" />
+              <text x="113" y="125" textAnchor="middle" fill={txt} fontSize="11.5" fontWeight="700" fontFamily="Consolas, monospace">returns &lt;= 5 &amp; att &gt;= 90?</text>
+
+              {/* Level 2 right gate */}
+              <rect x="270" y="100" width="176" height="40" rx="8" fill={darkMode ? "#1e293b" : "#f1f5f9"} stroke="#fbbf24" strokeWidth="1.8" />
+              <text x="358" y="125" textAnchor="middle" fill={txt} fontSize="11.5" fontWeight="700" fontFamily="Consolas, monospace">sales &gt;= 80% target?</text>
+
+              {/* Level 3 left branches */}
+              <line x1="60" y1="140" x2="48" y2="188" stroke="#10b981" strokeWidth="1.8" />
+              <line x1="113" y1="140" x2="124" y2="188" stroke="#fbbf24" strokeWidth="1.8" />
+              <line x1="166" y1="140" x2="202" y2="188" stroke="#f43f5e" strokeWidth="1.8" />
+
+              <rect x="6" y="188" width="76" height="54" rx="6" fill={darkMode ? "#064e3b" : "#d1fae5"} stroke="#10b981" strokeWidth="1.5" />
+              <text x="44" y="211" textAnchor="middle" fill={darkMode ? "#a7f3d0" : "#065f46"} fontSize="11.5" fontWeight="700">Full</text>
+              <text x="44" y="229" textAnchor="middle" fill={darkMode ? "#a7f3d0" : "#065f46"} fontSize="11.5" fontWeight="700">Bonus</text>
+
+              <rect x="88" y="188" width="72" height="54" rx="6" fill={darkMode ? "#451a03" : "#fef3c7"} stroke="#f59e0b" strokeWidth="1.5" />
+              <text x="124" y="211" textAnchor="middle" fill={darkMode ? "#fde68a" : "#92400e"} fontSize="11.5" fontWeight="700">Partial</text>
+              <text x="124" y="229" textAnchor="middle" fill={darkMode ? "#fde68a" : "#92400e"} fontSize="11.5" fontWeight="700">Bonus</text>
+
+              <rect x="166" y="188" width="72" height="54" rx="6" fill={darkMode ? "#4c0519" : "#ffe4e6"} stroke="#f43f5e" strokeWidth="1.5" />
+              <text x="202" y="211" textAnchor="middle" fill={darkMode ? "#fecdd3" : "#9f1239"} fontSize="11.5" fontWeight="700">Hold</text>
+              <text x="202" y="229" textAnchor="middle" fill={darkMode ? "#fecdd3" : "#9f1239"} fontSize="10" fontWeight="600">(Returns)</text>
+
+              {/* Level 3 right branches */}
+              <line x1="322" y1="140" x2="310" y2="188" stroke="#38bdf8" strokeWidth="1.8" />
+              <line x1="394" y1="140" x2="404" y2="188" stroke="#f43f5e" strokeWidth="1.8" />
+
+              <rect x="264" y="188" width="90" height="54" rx="6" fill={darkMode ? "#0c4a6e" : "#e0f2fe"} stroke="#38bdf8" strokeWidth="1.5" />
+              <text x="309" y="211" textAnchor="middle" fill={darkMode ? "#bae6fd" : "#075985"} fontSize="11.5" fontWeight="700">Coaching</text>
+              <text x="309" y="229" textAnchor="middle" fill={darkMode ? "#bae6fd" : "#075985"} fontSize="10" fontWeight="600">(Close)</text>
+
+              <rect x="362" y="188" width="92" height="54" rx="6" fill={darkMode ? "#4c0519" : "#ffe4e6"} stroke="#f43f5e" strokeWidth="1.5" />
+              <text x="408" y="211" textAnchor="middle" fill={darkMode ? "#fecdd3" : "#9f1239"} fontSize="11.5" fontWeight="700">Action Plan</text>
+              <text x="408" y="229" textAnchor="middle" fill={darkMode ? "#fecdd3" : "#9f1239"} fontSize="10" fontWeight="600">(&lt; 80%)</text>
+
+              <text x="230" y="268" textAnchor="middle" fill={muted} fontSize="11.5" fontFamily="Inter, Segoe UI, sans-serif">Outer check filters first &rarr; Inner check decides the exact outcome</text>
+            </svg>
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       INTERACTIVE SALES TARGET & PERFORMANCE CATEGORY EVALUATOR (SLIDE 10)
+       ========================================================================= */
+    function SalesDecisionLab({ darkMode }) {
+      const presets = [
+        { name: "Asha", sales: 162000, target: 100000, ret: 2.1, att: 96 },
+        { name: "Ravi", sales: 118000, target: 100000, ret: 3.5, att: 92 },
+        { name: "Meena", sales: 104000, target: 100000, ret: 6.8, att: 94 },
+        { name: "Kiran", sales: 88000, target: 100000, ret: 2.4, att: 89 },
+        { name: "Dev", sales: 64000, target: 100000, ret: 1.9, att: 84 },
+      ];
+
+      const [sales, setSales] = useState(118000);
+      const [target, setTarget] = useState(100000);
+      const [ret, setRet] = useState(3.5);
+      const [att, setAtt] = useState(92);
+
+      const safeTarget = Math.max(target, 1);
+      const pct = (sales / safeTarget) * 100;
+
+      const b1 = pct >= 150;
+      const b2 = !b1 && pct >= 100;
+      const b3 = !b1 && !b2 && pct >= 75;
+      const b4 = !b1 && !b2 && !b3;
+
+      let category = "Needs Improvement", rate = 0;
+      if (b1) { category = "Star Performer"; rate = 15; }
+      else if (b2) { category = "Target Achieved"; rate = 10; }
+      else if (b3) { category = "Near Target"; rate = 5; }
+
+      const eligibleOuter = sales >= safeTarget;
+      let status = "", bonus = 0;
+      if (eligibleOuter) {
+        if (ret <= 5.0 && att >= 90) {
+          bonus = sales * (rate / 100);
+          status = "Full Bonus Approved";
+        } else if (ret <= 5.0) {
+          bonus = (sales * (rate / 100)) * 0.5;
+          status = "50% Bonus (Attendance < 90%)";
+        } else {
+          bonus = 0;
+          status = "Hold (Returns > 5%)";
+        }
+      } else {
+        bonus = 0;
+        status = pct >= 80 ? "Coaching (Close to Target)" : "Action Plan (< 80%)";
+      }
+
+      const rowStyle = (active, skipped) => {
+        if (active) return darkMode ? "bg-emerald-950/50 border-emerald-500/60 text-emerald-300 font-bold" : "bg-emerald-50 border-emerald-500 text-emerald-900 font-bold";
+        if (skipped) return "opacity-40 border-transparent";
+        return darkMode ? "bg-rose-950/30 border-rose-900/50 text-rose-300" : "bg-rose-50 border-rose-200 text-rose-800";
+      };
+
+      const inp = darkMode ? "bg-slate-950 border-slate-800 text-slate-100" : "bg-white border-slate-300 text-slate-900";
+      const box = darkMode ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 h-full items-stretch">
+          <div className="flex flex-col gap-3 justify-between">
+            {/* Presets */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-mono opacity-65">Presets:</span>
+              {presets.map(p => (
+                <button
+                  key={p.name}
+                  onClick={() => { setSales(p.sales); setTarget(p.target); setRet(p.ret); setAtt(p.att); }}
+                  className={`px-3 py-1 rounded-md border font-mono text-xs ${
+                    sales === p.sales && ret === p.ret
+                      ? "bg-sky-500 text-slate-950 border-sky-500 font-bold"
+                      : darkMode ? "bg-slate-950 border-slate-800 text-slate-300 hover:border-sky-500" : "bg-white border-slate-300 hover:border-sky-500"
+                  }`}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+
+            {/* Inputs */}
+            <div className={`rounded-xl border p-4 grid grid-cols-2 gap-3.5 text-sm font-mono ${box}`}>
+              <div>
+                <label className="opacity-75 block mb-1">sales (₹): {sales.toLocaleString("en-IN")}</label>
+                <input type="range" min="30000" max="180000" step="2000" value={sales} onChange={e => setSales(Number(e.target.value))} className="w-full accent-sky-500" />
+              </div>
+              <div>
+                <label className="opacity-75 block mb-1">target (₹): {target.toLocaleString("en-IN")}</label>
+                <input type="range" min="50000" max="150000" step="5000" value={target} onChange={e => setTarget(Number(e.target.value))} className="w-full accent-sky-500" />
+              </div>
+              <div>
+                <label className="opacity-75 block mb-1">returns_pct (%)</label>
+                <input type="number" step="0.5" min="0" max="20" value={ret} onChange={e => setRet(Number(e.target.value))} className={`w-full px-3 py-1.5 rounded-lg border ${inp}`} />
+              </div>
+              <div>
+                <label className="opacity-75 block mb-1">attendance (%)</label>
+                <input type="number" step="1" min="50" max="100" value={att} onChange={e => setAtt(Number(e.target.value))} className={`w-full px-3 py-1.5 rounded-lg border ${inp}`} />
+              </div>
+            </div>
+
+            {/* Live Branch Trace */}
+            <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 font-mono text-xs sm:text-[13px] flex-1 flex flex-col justify-center gap-2">
+              <div className="text-slate-400 text-[11px] uppercase tracking-wider mb-1">
+                Live Branch Execution Trace &nbsp;(pct = {pct.toFixed(1)}%)
+              </div>
+              <div className={`px-3 py-2 rounded-lg border ${rowStyle(b1, false)}`}>
+                if pct &gt;= 150: &nbsp;→ {b1 ? "TRUE (RUN: Star Performer, 15%)" : "FALSE"}
+              </div>
+              <div className={`px-3 py-2 rounded-lg border ${rowStyle(b2, b1)}`}>
+                elif pct &gt;= 100: → {b1 ? "SKIPPED" : b2 ? "TRUE (RUN: Target Achieved, 10%)" : "FALSE"}
+              </div>
+              <div className={`px-3 py-2 rounded-lg border ${rowStyle(b3, b1 || b2)}`}>
+                elif pct &gt;= 75: &nbsp;→ {(b1 || b2) ? "SKIPPED" : b3 ? "TRUE (RUN: Near Target, 5%)" : "FALSE"}
+              </div>
+              <div className={`px-3 py-2 rounded-lg border ${rowStyle(b4, !b4)}`}>
+                else: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;→ {b4 ? "RUN (Needs Improvement, 0%)" : "SKIPPED"}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 min-h-0">
+            <div className={`rounded-xl border p-4 font-mono text-sm space-y-1.5 shrink-0 ${
+              eligibleOuter && ret <= 5
+                ? (darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900")
+                : (darkMode ? "border-amber-900/70 bg-amber-950/30 text-amber-200" : "border-amber-300 bg-amber-50 text-amber-900")
+            }`}>
+              <div className="mono-num">Achievement: <strong>{pct.toFixed(1)}%</strong> | Category: <strong>{category}</strong></div>
+              <div className="mono-num">Nested Gate (sales &ge; target): <strong>{eligibleOuter ? "True" : "False"}</strong></div>
+              <div className="mono-num">Decision: <strong>{status}</strong> | Payout: <strong>₹{bonus.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
+            </div>
+
+            <MiniBarChart
+              darkMode={darkMode}
+              title="Sales vs. Target & Bonus Payout (₹)"
+              prefix="₹"
+              refLine={safeTarget}
+              refLabel={`Target ₹${safeTarget.toLocaleString("en-IN")}`}
+              className="flex-1"
+              data={[
+                { label: "Sales", value: sales, color: eligibleOuter ? "#34d399" : "#f87171" },
+                { label: "Target", value: safeTarget, color: "#38bdf8" },
+                { label: "Bonus", value: Math.round(bonus), color: "#fbbf24" }
+              ]}
+            />
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       WRITTEN ASSESSMENT (25 MARKS — PEN & PAPER / NOTEBOOK)
+       ========================================================================= */
+    function Day4WrittenAssessment({ darkMode }) {
+      const [showKey, setShowKey] = useState(false);
+      const box = darkMode ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+      return (
+        <div className="flex flex-col gap-3 h-full justify-between text-sm">
+          <div className="flex items-center justify-between gap-2 shrink-0">
+            <span className="font-mono text-xs sm:text-sm opacity-75">Write answers in your notebook &bull; Time: 25 mins &bull; Total: 25 Marks</span>
+            <button onClick={() => setShowKey(s => !s)} className="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs sm:text-sm">
+              {showKey ? "Hide Answer Key" : "Show Answer Key"}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 items-stretch min-h-0">
+            <div className={`p-4 rounded-xl border flex flex-col ${box}`}>
+              <div className="font-mono font-bold text-sky-500 text-xs uppercase mb-2">Part A — Predict Output (10 Marks)</div>
+              <pre className="code-pre bg-slate-950 text-slate-200 p-4 rounded-lg border border-slate-800 text-xs sm:text-[13.5px] flex-1 flex flex-col justify-center">{`1. s = 55000
+   if s >= 60000: print("A")
+   elif s >= 50000: print("B")
+   else: print("C")
+
+2. m = 95
+   if m >= 40: print("Pass")
+   elif m >= 90: print("Top")
+
+3. x = 12
+   if x > 5: print("One", end=" ")
+   if x > 10: print("Two")
+
+4. bal, pin_ok = 3000, True
+   if pin_ok:
+       if bal >= 5000: print("Approved")
+       else: print("Low Balance")
+
+5. if "": print("Has Note")
+   else: print("Empty Note")`}</pre>
+            </div>
+            <div className="flex flex-col gap-4 justify-between">
+              <div className={`p-4 rounded-xl border flex-1 flex flex-col justify-center ${box}`}>
+                <div className="font-mono font-bold text-amber-500 text-xs uppercase mb-2">Part B — Spot &amp; Fix 3 Bugs (6 Marks)</div>
+                <pre className="code-pre bg-slate-950 text-rose-300 p-4 rounded-lg border border-slate-800 text-xs sm:text-[13.5px]">{`1. if sales = 50000:
+       print("Exact")
+2. if rating < 3
+   print("Low")
+3. else sales < 50000:
+       print("Gap")`}</pre>
+              </div>
+              <div className={`p-4 rounded-xl border flex-1 flex flex-col justify-center ${box}`}>
+                <div className="font-mono font-bold text-emerald-500 text-xs uppercase mb-2">Part C — Write Code on Paper (9 Marks)</div>
+                <p className="opacity-90 leading-relaxed text-sm">
+                  Given <code>sales = 92000</code>, <code>target = 100000</code>, <code>returns_pct = 2.0</code>:
+                  compute <code>pct = (sales / target) * 100</code>. Classify category (<code>&gt;=120</code> Outstanding 15%, <code>&gt;=100</code> Target Met 10%, <code>&gt;=80</code> Near Target 5%, else Below Target 0%). Use a <strong>nested if</strong>: if <code>pct &gt;= 80</code> and <code>returns_pct &lt;= 4.0</code>, approve bonus; else hold/0.
+                </p>
+              </div>
+            </div>
+          </div>
+          {showKey && (
+            <div className={`p-3 rounded-xl border font-mono text-xs sm:text-[13px] whitespace-pre-wrap shrink-0 ${darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900"}`}>
+              <strong>Key:</strong> A: 1) B | 2) Pass (ordering trap: &gt;=40 matched first) | 3) One Two (two independent if blocks) | 4) Low Balance | 5) Empty Note ("" is Falsy)
+              {"\n"}B: 1) Use <code>==</code> not <code>=</code> | 2) Add colon <code>:</code> &amp; indent 4 spaces | 3) <code>else:</code> takes no condition (use <code>elif sales &lt; 50000:</code>)
+              {"\n"}C Output: Ach: 92.0% | Category: Near Target | Bonus: ₹4,600.00 | Status: Approved
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       FULL-VIEWPORT SPACE-EFFICIENT SLIDE DECK SHELL
+       ========================================================================= */
+    function DeckShell({ slides, brandLabel, footerText }) {
+      const [current, setCurrent] = useState(0);
+      const [darkMode, setDarkMode] = useState(true);
+      const [editMode, setEditMode] = useState(false);
+
+      useEffect(() => {
+        document.documentElement.classList.toggle("dark", darkMode);
+        document.body.className = darkMode ? "bg-slate-950 text-slate-100" : "bg-slate-100 text-slate-900";
+      }, [darkMode]);
+
+      useEffect(() => {
+        const onKey = (e) => {
+          if (editMode || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+          if (e.key === 'ArrowRight' || e.key === 'PageDown') setCurrent(c => Math.min(c + 1, slides.length - 1));
+          if (e.key === 'ArrowLeft' || e.key === 'PageUp') setCurrent(c => Math.max(c - 1, 0));
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+      }, [editMode, slides.length]);
+
+      const fullScreen = () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+        else document.exitFullscreen();
+      };
+
+      const slide = slides[current];
+      const pct = ((current + 1) / slides.length) * 100;
+      const btnBase = darkMode
+        ? "bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-800"
+        : "bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300";
+
+      return (
+        <div className="h-screen flex flex-col">
+          <header className={`flex flex-wrap items-center justify-between gap-2 px-5 py-2 border-b text-xs shrink-0 ${
+            darkMode ? "bg-slate-950 border-slate-800" : "bg-white border-slate-200"
+          }`}>
+            <span className="font-mono font-bold text-sky-500 tracking-wide text-sm">{brandLabel}</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select
+                value={current}
+                onChange={e => setCurrent(Number(e.target.value))}
+                className={`px-2.5 py-1 rounded border text-xs font-medium ${btnBase}`}
+              >
+                {slides.map((s, i) => <option key={i} value={i}>{s.title}</option>)}
+              </select>
+              <span className="font-mono opacity-60 px-1.5">{current + 1}/{slides.length}</span>
+              <button onClick={() => setCurrent(c => Math.max(0, c - 1))} disabled={current === 0} className={`px-2.5 py-1 rounded border disabled:opacity-30 ${btnBase}`}>&#8592;</button>
+              <button onClick={() => setCurrent(c => Math.min(slides.length - 1, c + 1))} disabled={current === slides.length - 1} className="px-2.5 py-1 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold disabled:opacity-30">&#8594;</button>
+              <button onClick={() => setDarkMode(d => !d)} className={`px-2.5 py-1 rounded border ${btnBase}`}>{darkMode ? "Light" : "Dark"}</button>
+              <button onClick={() => setEditMode(m => !m)} className={`px-2.5 py-1 rounded border ${editMode ? "bg-amber-400 text-slate-950 border-amber-400 font-bold" : btnBase}`}>{editMode ? "Edit ON" : "Edit"}</button>
+              <button onClick={fullScreen} className={`px-2.5 py-1 rounded border ${btnBase}`}>F11</button>
+            </div>
+          </header>
+
+          <div className={`w-full h-1 shrink-0 ${darkMode ? "bg-slate-800" : "bg-slate-200"}`}>
+            <div className="h-full bg-sky-500" style={{ width: `${pct}%` }} />
+          </div>
+
+          <main className="flex-1 min-h-0 flex p-3 sm:p-4 overflow-hidden">
+            <div
+              contentEditable={editMode}
+              suppressContentEditableWarning={true}
+              className={`w-full max-w-[1600px] mx-auto h-full rounded-xl border px-6 sm:px-9 py-5 flex flex-col overflow-hidden ${
+                darkMode ? "bg-slate-900/90 border-slate-800" : "bg-white border-slate-200 shadow-sm"
+              }`}
+            >
+              {/* Slide Title Header */}
+              <div className={`shrink-0 pb-3 mb-4 border-b ${darkMode ? "border-slate-800/80" : "border-slate-200"}`}>
+                <div className="text-xs font-mono uppercase tracking-widest text-sky-500 font-semibold mb-1">{slide.tag}</div>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">{slide.heading}</h2>
+              </div>
+
+              {/* Fluid Main Content Area — fills height cleanly without clipping top on overflow */}
+              <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col">
+                <div className="flex-1 flex flex-col justify-center min-h-fit">
+                  {slide.render(darkMode)}
+                </div>
+              </div>
+
+              {/* Compact Footer */}
+              <footer className={`shrink-0 flex justify-between items-center text-xs font-mono opacity-60 border-t pt-2.5 mt-4 ${
+                darkMode ? "border-slate-800" : "border-slate-200"
+              }`}>
+                <span>{footerText}</span>
+                <span>Slide {current + 1} of {slides.length}</span>
+              </footer>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       DAY 4 SLIDES — FULL-CANVAS, SPACE-EFFICIENT LAYOUT (14 SLIDES)
+       ========================================================================= */
+    function Day4App() {
+      const [solOpen, setSolOpen] = useState(false);
+      const c = (dm) => dm ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+      const th = (dm) => dm ? "bg-slate-800 text-sky-400 border-slate-700" : "bg-slate-100 text-sky-800 border-slate-300";
+      const td = (dm) => dm ? "border-slate-800" : "border-slate-200";
+
+      const teamData = [
+        { label: "Asha", value: 162, color: "#34d399", sales: "₹1,62,000", ret: "2.1%", att: "96%", cat: "Star", bonus: "₹24,300" },
+        { label: "Ravi", value: 118, color: "#38bdf8", sales: "₹1,18,000", ret: "3.5%", att: "92%", cat: "Achieved", bonus: "₹11,800" },
+        { label: "Meena", value: 104, color: "#fbbf24", sales: "₹1,04,000", ret: "6.8%", att: "94%", cat: "Hold*", bonus: "₹0" },
+        { label: "Kiran", value: 88, color: "#a78bfa", sales: "₹88,000", ret: "2.4%", att: "89%", cat: "Near (Coach)", bonus: "₹0" },
+        { label: "Dev", value: 64, color: "#f87171", sales: "₹64,000", ret: "1.9%", att: "84%", cat: "Low (Plan)", bonus: "₹0" },
+      ];
+
+      const slides = [
+        {
+          title: "01. Overview & 3-Hour Agenda",
+          tag: "Day 4 • 04_conditional_statements.ipynb • 3 Hours",
+          heading: "Conditional Statements & Performance Programs",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 h-full items-stretch">
+              <div className="lg:col-span-7 flex flex-col justify-between gap-4">
+                <p className="text-base sm:text-lg leading-relaxed opacity-90">
+                  Teaching Python how to <strong>choose which code runs</strong> using Day 3's Boolean expressions — then building real <strong>sales target &amp; performance category</strong> programs.
+                </p>
+                <div className="grid grid-cols-2 gap-3.5 flex-1">
+                  <div className={`p-5 rounded-xl border border-l-4 border-l-sky-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-sky-500 text-base mb-1">1. if &amp; Indentation</strong>
+                    <p className="text-sm opacity-85">Single checks, 4-space blocks, Truthy / Falsy rules</p>
+                  </div>
+                  <div className={`p-5 rounded-xl border border-l-4 border-emerald-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-emerald-500 text-base mb-1">2. if / else &amp; elif</strong>
+                    <p className="text-sm opacity-85">2-way &amp; multi-tier performance category ladders</p>
+                  </div>
+                  <div className={`p-5 rounded-xl border border-l-4 border-amber-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-amber-500 text-base mb-1">3. Nested Conditions</strong>
+                    <p className="text-sm opacity-85">Dependent bonus gates &amp; SLA safety guards</p>
+                  </div>
+                  <div className={`p-5 rounded-xl border border-l-4 border-rose-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-rose-500 text-base mb-1">4. Lab + Written Test</strong>
+                    <p className="text-sm opacity-85">5 sales programs + 25-mark notebook assessment</p>
+                  </div>
+                </div>
+                <div className={`px-4 py-2.5 rounded-lg border font-mono text-xs flex flex-wrap justify-between gap-2 ${c(dm)}`}>
+                  <span><strong>Notebook:</strong> 04_conditional_statements.ipynb</span>
+                  <span><strong>Split:</strong> 60m Theory &bull; 100m Live Code &bull; 20m Practice</span>
+                </div>
+              </div>
+              <MiniBarChart
+                darkMode={dm}
+                title="Official 3-Hour Pacing (Mins)"
+                suffix="m"
+                className="lg:col-span-5"
+                data={[
+                  { label: "Theory", value: 60, color: "#38bdf8" },
+                  { label: "Live Code", value: 100, color: "#34d399" },
+                  { label: "Practice", value: 20, color: "#fbbf24" }
+                ]}
+              />
+            </div>
+          )
+        },
+        {
+          title: "02. Why Conditionals? (Flowchart)",
+          tag: "First Principles • Control Flow",
+          heading: "How Decision Making Changes Code Execution",
+          render: (dm) => (
+            <div className="flex flex-col gap-4 h-full">
+              <ControlFlowSVG darkMode={dm} />
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 shrink-0">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 text-sm leading-relaxed ${c(dm)}`}>
+                  <strong className="block text-sky-500 mb-0.5">Sales Targets</strong>
+                  Classify reps into Star, Achieved, Near, or Low tiers automatically.
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-emerald-500 text-sm leading-relaxed ${c(dm)}`}>
+                  <strong className="block text-emerald-500 mb-0.5">SLA Alerts</strong>
+                  Flag late restaurant orders only if status is <code>"Delivered"</code>.
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-amber-500 text-sm leading-relaxed ${c(dm)}`}>
+                  <strong className="block text-amber-500 mb-0.5">Bonus Gates</strong>
+                  Approve payout only when both sales and quality checks pass.
+                </div>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "03. The if Statement & Indentation",
+          tag: "Concept 1 • One-Way Decision",
+          heading: "if Syntax, 4-Space Indentation & Truthy/Falsy",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 h-full items-stretch">
+              <CodeBlock
+                darkMode={dm}
+                grow={true}
+                label="basic_if.py"
+                code={`sales, target = 65000, 50000
+
+if sales >= target:           # ends with colon ':'
+    print("Target Achieved!") # indented 4 spaces
+
+# Unindented line ALWAYS runs
+sales = 42000
+if sales >= 50000:
+    print("Bonus Approved")   # skipped (False)
+print("Report Completed")     # runs every time!`}
+                output={`Target Achieved!\nReport Completed`}
+              />
+              <div className="flex flex-col justify-between gap-4">
+                <div className={`p-5 rounded-xl border border-l-4 border-l-sky-500 text-sm leading-relaxed ${c(dm)}`}>
+                  <strong className="text-sky-500 block mb-1">Block Rule (4 Spaces)</strong>
+                  Python uses <strong>4 spaces</strong> (not <code>&#123;&#125;</code> braces) to mark which lines belong inside <code>if</code>. Missing or uneven indentation raises <code>IndentationError</code>.
+                </div>
+                <table className="w-full border-collapse text-sm font-mono flex-1">
+                  <thead>
+                    <tr>
+                      <th className={`border p-3 text-left ${th(dm)}`}>Value</th>
+                      <th className={`border p-3 text-center ${th(dm)}`}>bool(val)</th>
+                      <th className={`border p-3 text-left font-sans ${th(dm)}`}>Category</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className={`border p-3 ${td(dm)}`}>0, 0.0, "", None</td>
+                      <td className={`border p-3 text-center text-rose-500 font-bold ${td(dm)}`}>False</td>
+                      <td className={`border p-3 font-sans ${td(dm)}`}>Falsy (empty / zero)</td>
+                    </tr>
+                    <tr>
+                      <td className={`border p-3 ${td(dm)}`}>45, "Zomato"</td>
+                      <td className={`border p-3 text-center text-emerald-500 font-bold ${td(dm)}`}>True</td>
+                      <td className={`border p-3 font-sans ${td(dm)}`}>Truthy (non-empty)</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <div className={`p-4 rounded-xl border text-xs sm:text-sm font-mono ${dm ? "border-rose-900/60 bg-rose-950/30 text-rose-300" : "border-rose-200 bg-rose-50 text-rose-800"}`}>
+                  Tip: Use <code>if sales:</code> only when checking non-zero; write <code>if sales &gt;= target:</code> for thresholds.
+                </div>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "04. if-else: Two-Way Decisions",
+          tag: "Concept 2 • Either / Or",
+          heading: "if – else: Handling Both True and False Outcomes",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 h-full items-stretch">
+              <CodeBlock
+                darkMode={dm}
+                grow={true}
+                label="if_else_target.py"
+                code={`sales = 42000
+target = 50000
+
+if sales >= target:
+    status = "Target Met"
+else:                        # NO condition after else!
+    status = "Below Target"
+
+shortfall = target - sales
+print(status, "| Gap:", shortfall)`}
+                output={`Below Target | Gap: 8000`}
+              />
+              <div className="flex flex-col justify-between gap-4 text-sm">
+                <div className={`p-5 rounded-xl border flex-1 flex flex-col justify-center ${c(dm)}`}>
+                  <div className="font-mono font-bold text-sky-500 text-xs mb-2">SYNTAX PATTERN</div>
+                  <pre className="code-pre text-sm sm:text-[15px] opacity-95">{`if condition:
+    # runs when condition is True
+else:
+    # runs when condition is False`}</pre>
+                </div>
+                <div className={`p-5 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <strong className="text-emerald-500 block mb-1">Exactly One Path Runs</strong>
+                  With <code>if / else</code>, Python picks <em>one</em> path every time — never both, never neither.
+                </div>
+                <div className={`p-5 rounded-xl border border-l-4 border-l-amber-500 ${c(dm)}`}>
+                  <strong className="text-amber-500 block mb-1">Watch Out</strong>
+                  Writing <code>else sales &lt; target:</code> causes a <code>SyntaxError</code>. <code>else:</code> catches everything left over.
+                </div>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "05. if-elif-else: Performance Categories",
+          tag: "Concept 3 • Multi-Way Ladder",
+          heading: "if – elif – else: Multi-Tier Sales Categories",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 h-full items-stretch">
+              <CodeBlock
+                darkMode={dm}
+                grow={true}
+                label="performance_tiers.py"
+                code={`sales, target = 82000, 50000
+pct = (sales / target) * 100     # 164.0%
+
+if pct >= 150:
+    category, bonus_pct = "Star Performer", 15
+elif pct >= 100:
+    category, bonus_pct = "Target Achieved", 10
+elif pct >= 75:
+    category, bonus_pct = "Near Target", 5
+else:
+    category, bonus_pct = "Needs Improvement", 0
+
+bonus = sales * bonus_pct / 100
+print(f"Achievement: {pct:.1f}% | Category: {category} | Bonus: ₹{bonus:.2f}")`}
+                output={`Achievement: 164.0% | Category: Star Performer | Bonus: ₹12300.00`}
+              />
+              <div className="flex flex-col justify-between gap-4">
+                <table className="w-full border-collapse text-sm flex-1">
+                  <thead>
+                    <tr>
+                      <th className={`border p-3 text-left ${th(dm)}`}>Achievement %</th>
+                      <th className={`border p-3 text-left ${th(dm)}`}>Category</th>
+                      <th className={`border p-3 text-center ${th(dm)}`}>Bonus</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td className={`border p-3 font-mono ${td(dm)}`}>&ge; 150%</td><td className={`border p-3 font-bold text-emerald-500 ${td(dm)}`}>Star Performer</td><td className={`border p-3 text-center font-mono ${td(dm)}`}>15%</td></tr>
+                    <tr><td className={`border p-3 font-mono ${td(dm)}`}>100% – 149.9%</td><td className={`border p-3 font-bold text-sky-500 ${td(dm)}`}>Target Achieved</td><td className={`border p-3 text-center font-mono ${td(dm)}`}>10%</td></tr>
+                    <tr><td className={`border p-3 font-mono ${td(dm)}`}>75% – 99.9%</td><td className={`border p-3 font-bold text-amber-500 ${td(dm)}`}>Near Target</td><td className={`border p-3 text-center font-mono ${td(dm)}`}>5%</td></tr>
+                    <tr><td className={`border p-3 font-mono ${td(dm)}`}>&lt; 75%</td><td className={`border p-3 font-bold text-rose-500 ${td(dm)}`}>Needs Improvement</td><td className={`border p-3 text-center font-mono ${td(dm)}`}>0%</td></tr>
+                  </tbody>
+                </table>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 text-sm leading-relaxed ${c(dm)}`}>
+                  <strong>Top-to-Bottom Short-Circuit:</strong> Python checks conditions in order, runs the <strong>first</strong> True block, and skips every remaining <code>elif</code> / <code>else</code>.
+                </div>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "06. Traps: Ordering & if vs elif",
+          tag: "Critical Debugging Concepts",
+          heading: "Two Classic Bugs: Wrong Order & Multiple if vs elif",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 h-full items-stretch">
+              <div className="flex flex-col gap-2 min-h-0">
+                <div className="text-xs font-mono font-bold text-rose-500 uppercase shrink-0">Bug 1: Checking Looser Threshold First!</div>
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="ordering_bug.py (sales_pct = 160)"
+                  code={`sales_pct = 160
+
+# WRONG: >= 75 matches first, hides >= 150!
+if sales_pct >= 75:     cat = "Near Target"
+elif sales_pct >= 150:  cat = "Star Performer"
+print("Wrong:", cat)
+
+# RIGHT: Strictest threshold (>= 150) first!
+if sales_pct >= 150:    cat = "Star Performer"
+elif sales_pct >= 100:  cat = "Target Achieved"
+elif sales_pct >= 75:   cat = "Near Target"
+print("Right:", cat)`}
+                  output={`Wrong: Near Target\nRight: Star Performer`}
+                />
+              </div>
+              <div className="flex flex-col gap-2 min-h-0">
+                <div className="text-xs font-mono font-bold text-amber-500 uppercase shrink-0">Bug 2: Independent if vs Chained elif</div>
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="if_vs_elif.py (score = 92)"
+                  code={`score = 92
+
+# Multiple 'if': BOTH blocks execute!
+if score >= 50:  print("Passed")
+if score >= 90:  print("Distinction")
+
+# 'if / elif': ONLY first True runs!
+if score >= 50:    print("Passed")
+elif score >= 90:  print("Distinction")`}
+                  output={`Passed\nDistinction\n---\nPassed`}
+                />
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "07. Day 3 Operators + Common Mistakes",
+          tag: "Connecting Day 3 → Day 4",
+          heading: "Using Operators Inside Conditions & Mistakes to Avoid",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 h-full items-stretch">
+              <div className="flex flex-col gap-2 min-h-0">
+                <div className="text-xs font-mono font-bold text-sky-500 uppercase shrink-0">Day 3 Operators Inside if / elif</div>
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="compound_conditions.py"
+                  code={`if 80 <= pct < 100:        # chained range
+    print("Close to target")
+
+if (sales >= target) and (returns_pct <= 5.0):
+    print("Qualifies for bonus")
+
+if (platform == "Website") or (subtotal >= 700):
+    print("Free delivery")`}
+                />
+              </div>
+              <div className="flex flex-col gap-2 min-h-0">
+                <div className="text-xs font-mono font-bold text-rose-500 uppercase shrink-0">4 Frequent Beginner Syntax Mistakes</div>
+                <table className="w-full border-collapse text-sm flex-1">
+                  <thead>
+                    <tr>
+                      <th className={`border p-3 text-left ${th(dm)}`}>Wrong</th>
+                      <th className={`border p-3 text-left ${th(dm)}`}>Fix</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td className={`border p-3 font-mono text-rose-500 ${td(dm)}`}>if sales = 50000:</td><td className={`border p-3 font-mono text-emerald-500 ${td(dm)}`}>if sales == 50000:</td></tr>
+                    <tr><td className={`border p-3 font-mono text-rose-500 ${td(dm)}`}>if sales &gt; 50000</td><td className={`border p-3 font-mono text-emerald-500 ${td(dm)}`}>if sales &gt; 50000:</td></tr>
+                    <tr><td className={`border p-3 font-mono text-rose-500 ${td(dm)}`}>else sales &lt; 50000:</td><td className={`border p-3 font-mono text-emerald-500 ${td(dm)}`}>elif sales &lt; 50000: / else:</td></tr>
+                    <tr><td className={`border p-3 font-mono text-rose-500 ${td(dm)}`}>Mix tabs &amp; spaces</td><td className={`border p-3 font-mono text-emerald-500 ${td(dm)}`}>Consistent 4 spaces</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "08. Nested Conditions (if Inside if)",
+          tag: "Concept 4 • Dependent Gates",
+          heading: "Nested if Statements: Multi-Gate Business Logic",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 h-full items-stretch">
+              <CodeBlock
+                darkMode={dm}
+                grow={true}
+                label="nested_bonus.py"
+                code={`sales, target = 68000, 50000
+returns_pct, attendance = 4.2, 92
+
+if sales >= target:                       # Outer Gate 1
+    if returns_pct <= 5.0 and attendance >= 90:
+        decision = "Eligible: Full Bonus"
+    elif returns_pct <= 5.0:
+        decision = "Eligible: Partial Bonus"
+    else:
+        decision = "Hold: High Returns"
+else:                                     # Below target
+    if sales >= target * 0.8:
+        decision = "Coaching: Close to Target"
+    else:
+        decision = "Action Plan: Below 80%"
+
+print(decision)`}
+                output={`Eligible: Full Bonus`}
+              />
+              <NestedTreeSVG darkMode={dm} />
+            </div>
+          )
+        },
+        {
+          title: "09. Nested if vs Flat elif (Real Guard)",
+          tag: "Best Practices • Clean Code",
+          heading: "When to Nest vs. Flatten (Restaurant SLA Example)",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 h-full items-stretch">
+              <CodeBlock
+                darkMode={dm}
+                grow={true}
+                label="restaurant_sla_guard.py (Day 3 callback)"
+                code={`order = {"id": "ORD-401", "status": "Delivered", "mins": 58, "rating": 2.0}
+
+# Outer guard protects inner check from None mins on Cancelled orders!
+if order["status"] == "Delivered":
+    if order["mins"] > 45 and order["rating"] <= 2.5:
+        flag = "Critical Delay"
+    elif order["mins"] > 45:
+        flag = "Late"
+    else:
+        flag = "On-Time"
+else:
+    flag = "Cancelled"
+
+print(f"{order['id']} -> {flag}")`}
+                output={`ORD-401 -> Critical Delay`}
+              />
+              <div className="flex flex-col justify-between gap-4 text-sm">
+                <div className={`p-5 rounded-xl border border-l-4 border-l-emerald-500 flex-1 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-emerald-500 block mb-1">Good Use of Nesting</strong>
+                  Guarding against missing/invalid state first (e.g., check <code>status == "Delivered"</code> before comparing <code>mins &gt; 45</code>).
+                </div>
+                <div className={`p-5 rounded-xl border border-l-4 border-l-sky-500 flex-1 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-sky-500 block mb-1">When to Flatten</strong>
+                  If nesting goes <strong>3+ levels deep</strong>, simplify using <code>and</code> + <code>elif</code> so your notebook stays easy to read.
+                </div>
+                <div className={`p-4 rounded-xl border font-mono text-sm ${c(dm)}`}>
+                  <pre className="code-pre m-0">{`# Flat alternative:
+if status == "Delivered" and mins > 45:
+    flag = "Late"`}</pre>
+                </div>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "10. Interactive Sales Target Simulator",
+          tag: "Live Projector Lab • Visual Branch Tracer",
+          heading: "Interactive Sales Target & Performance Evaluator",
+          render: (dm) => <SalesDecisionLab darkMode={dm} />
+        },
+        {
+          title: "11. Team Performance Report (D3.js)",
+          tag: "Official Lab Preview • 5 Sales Reps",
+          heading: "Sample Sales Team Results (% of ₹1,00,000 Target)",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 h-full items-stretch">
+              <MiniBarChart
+                darkMode={dm}
+                title="Sales Achievement % by Rep"
+                suffix="%"
+                refLine={100}
+                refLabel="Target 100%"
+                className="lg:col-span-5"
+                data={teamData}
+              />
+              <div className="lg:col-span-7 flex flex-col justify-between gap-4">
+                <table className="w-full border-collapse text-sm flex-1">
+                  <thead>
+                    <tr>
+                      <th className={`border p-3 text-left ${th(dm)}`}>Rep</th>
+                      <th className={`border p-3 text-right ${th(dm)}`}>Sales</th>
+                      <th className={`border p-3 text-center ${th(dm)}`}>Ach %</th>
+                      <th className={`border p-3 text-center ${th(dm)}`}>Ret / Att</th>
+                      <th className={`border p-3 text-left ${th(dm)}`}>Status</th>
+                      <th className={`border p-3 text-right ${th(dm)}`}>Bonus</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {teamData.map(r => (
+                      <tr key={r.label}>
+                        <td className={`border p-3 font-semibold ${td(dm)}`}>{r.label}</td>
+                        <td className={`border p-3 text-right font-mono ${td(dm)}`}>{r.sales}</td>
+                        <td className={`border p-3 text-center font-mono ${td(dm)}`}>{r.value}%</td>
+                        <td className={`border p-3 text-center font-mono ${td(dm)} ${r.label === "Meena" ? "text-rose-500 font-bold" : ""}`}>{r.ret} / {r.att}</td>
+                        <td className={`border p-3 font-semibold ${td(dm)}`}>{r.cat}</td>
+                        <td className={`border p-3 text-right font-mono ${td(dm)}`}>{r.bonus}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 text-sm leading-relaxed ${c(dm)}`}>
+                  <strong>* Exact match with Slide 10 rules:</strong> Meena hit 104%, but <strong>returns 6.8% &gt; 5%</strong> &rarr; bonus on Hold (₹0). Kiran &amp; Dev fell below 100% &rarr; Coaching / Action Plan. (Day 5 loops automate this!)
+                </div>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "12. Practical Lab (5 Coding Tasks)",
+          tag: "Official Day 4 Activity • Jupyter Practice",
+          heading: "Lab: Sales Target & Performance Category Programs",
+          render: (dm) => (
+            <div className="flex flex-col gap-3 h-full justify-between">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-sky-500 mb-1">1. Target Check (if/else)</strong>
+                  <span>Take <code>sales</code> &amp; <code>target</code>; print <code>Target Met</code> with surplus, or <code>Below Target</code> with gap.</span>
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-emerald-500 mb-1">2. Category Ladder (elif)</strong>
+                  <span>Classify achievement % into <code>Star (&gt;=150)</code>, <code>Achieved (&gt;=100)</code>, <code>Near (&gt;=75)</code>, <code>Needs Improvement</code>.</span>
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-amber-500 mb-1">3. Fix Ordering Bug</strong>
+                  <span>Test <code>pct = 160</code> with <code>&gt;= 75</code> first, observe wrong output, then reorder properly.</span>
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-purple-500 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-purple-500 mb-1">4. Nested Bonus Gate</strong>
+                  <span>Only if <code>sales &gt;= target</code>, check <code>returns_pct &lt;= 5.0</code> &amp; <code>attendance &gt;= 90</code> for Full / Partial / Hold.</span>
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-rose-500 md:col-span-2 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-rose-500 mb-1">5. Complete Interactive Program</strong>
+                  <span>Use <code>input()</code> for rep name, sales, target, and returns %; print a clean 2-line f-string report (no copy-paste!).</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-3 shrink-0">
+                <button onClick={() => setSolOpen(s => !s)} className="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm">
+                  {solOpen ? "Hide Solution" : "Show Task 4 & 5 Reference Solution"}
+                </button>
+                {!solOpen && <span className="text-xs font-mono opacity-65">Click to reveal Vikram's verified Python solution</span>}
+              </div>
+              {solOpen && (
+                <CodeBlock
+                  darkMode={dm}
+                  label="sales_target_program.py"
+                  code={`rep = {"name": "Vikram", "region": "East", "sales": 115000, "target": 100000, "returns_pct": 3.5}
+ach = (rep["sales"] / rep["target"]) * 100
+
+if ach >= 120:    tier, rate = "Platinum", 15
+elif ach >= 100:  tier, rate = "Gold", 10
+elif ach >= 80:   tier, rate = "Silver", 5
+else:             tier, rate = "Needs Support", 0
+
+if tier == "Platinum" or tier == "Gold":
+    if rep["returns_pct"] <= 5.0:
+        payout, note = rep["sales"] * (rate / 100), "Full Bonus Approved"
+    else:
+        payout, note = rep["sales"] * (rate / 100) * 0.5, "50% Bonus (High Returns)"
+else:
+    payout, note = 0.0, "No Bonus"
+
+print(f"{rep['name']} ({rep['region']}) | Ach: {ach:.1f}% | Tier: {tier}")
+print(f"Bonus: ₹{payout:,.2f} | Status: {note}")`}
+                  output={`Vikram (East) | Ach: 115.0% | Tier: Gold\nBonus: ₹11,500.00 | Status: Full Bonus Approved`}
+                />
+              )}
+            </div>
+          )
+        },
+        {
+          title: "13. Written Assessment (25 Marks)",
+          tag: "Student Practice • Pen & Paper / Notebook",
+          heading: "Day 4 Written Assessment",
+          render: (dm) => <Day4WrittenAssessment darkMode={dm} />
+        },
+        {
+          title: "14. Summary & Day 5 Preview",
+          tag: "Wrap-Up",
+          heading: "Day 4 Key Takeaways & Next Session",
+          render: (dm) => (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 h-full items-stretch text-base">
+              <div className={`p-7 rounded-xl border border-l-4 border-l-sky-500 flex flex-col justify-center ${c(dm)}`}>
+                <div className="font-mono font-bold text-sky-500 text-xs uppercase tracking-wider mb-3">DAY 4 CHECKLIST</div>
+                <ul className="list-disc pl-5 space-y-2.5 text-sm sm:text-base">
+                  <li>Use <code>:</code> and consistent <strong>4-space indentation</strong></li>
+                  <li>Order <code>if / elif</code> thresholds from <strong>strictest to widest</strong></li>
+                  <li><code>else:</code> takes <strong>no condition</strong>; use <code>==</code> to compare</li>
+                  <li>Use <strong>nested <code>if</code></strong> when check #2 depends on gate #1; keep depth &le; 2</li>
+                  <li>Push <code>04_conditional_statements.ipynb</code> to GitHub</li>
+                </ul>
+              </div>
+              <div className={`p-7 rounded-xl border border-l-4 border-l-emerald-500 flex flex-col justify-center ${c(dm)}`}>
+                <div className="font-mono font-bold text-emerald-500 text-xs uppercase tracking-wider mb-3">NEXT: DAY 5</div>
+                <p className="font-mono text-sm sm:text-base text-emerald-400 mb-3">05_loops_for_and_while.ipynb</p>
+                <p className="opacity-90 mb-2 text-sm sm:text-base"><strong>Theory:</strong> <code>for</code>, <code>while</code>, <code>break</code>, and <code>continue</code></p>
+                <p className="opacity-90 text-sm sm:text-base"><strong>Lab:</strong> Process lists of sales values, calculate totals, and classify all reps automatically in one loop!</p>
+              </div>
+            </div>
+          )
+        }
+      ];
+
+      return <DeckShell slides={slides} brandLabel="DAY 4 • CONDITIONALS" footerText="Data Analytics Using Python & Power BI • Day 4" />;
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<Day4App />);
+  </script>
+</body>
+</html>
