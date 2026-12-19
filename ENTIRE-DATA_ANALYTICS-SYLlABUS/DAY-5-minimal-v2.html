@@ -1,0 +1,1496 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 5: Collection Data Types, Loops & Infinite Loops — Classroom Deck</title>
+  <!-- Modern Web Technologies via CDN: Tailwind Play CDN, React 18.3.1, Babel 7.29.9, D3.js 7.9.2 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'],
+            mono: ['Consolas', 'JetBrains Mono', 'Courier New', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.9/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.2/d3.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    .code-pre { font-family: Consolas, 'Courier New', monospace; tab-size: 4; line-height: 1.48; }
+    .mono-num { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    /* =========================================================================
+       RESPONSIVE D3.JS v7.9.2 STATIC BAR CHART
+       ========================================================================= */
+    function MiniBarChart({ data, title, prefix = "", suffix = "", refLine = null, refLabel = "", className = "", darkMode }) {
+      const svgRef = useRef(null);
+      useEffect(() => {
+        if (!svgRef.current || !window.d3) return;
+        const svg = d3.select(svgRef.current);
+        svg.selectAll("*").remove();
+        const width = 520;
+        const height = 280;
+        const margin = { top: 26, right: 20, bottom: 38, left: 56 };
+        const iw = width - margin.left - margin.right;
+        const ih = height - margin.top - margin.bottom;
+
+        const g = svg.attr("viewBox", `0 0 ${width} ${height}`)
+          .attr("preserveAspectRatio", "xMidYMid meet")
+          .append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+        const maxData = d3.max(data, d => Math.max(d.value, 0)) || 10;
+        const minData = Math.min(d3.min(data, d => d.value) || 0, 0);
+        const yMax = Math.max(maxData, refLine || 0, 10) * 1.22;
+        const yMin = minData < 0 ? minData * 1.25 : 0;
+
+        const x = d3.scaleBand().domain(data.map(d => d.label)).range([0, iw]).padding(0.32);
+        const y = d3.scaleLinear().domain([yMin, yMax]).range([ih, 0]);
+        const zeroY = y(0);
+
+        const axisCol = darkMode ? "#94a3b8" : "#475569";
+        const gridCol = darkMode ? "#1e293b" : "#e2e8f0";
+        const valCol = darkMode ? "#f8fafc" : "#0f172a";
+
+        g.append("g").call(d3.axisLeft(y).ticks(5).tickSize(-iw).tickFormat(""))
+          .selectAll("line").attr("stroke", gridCol);
+        g.selectAll(".domain").remove();
+
+        g.append("line")
+          .attr("x1", 0).attr("x2", iw)
+          .attr("y1", zeroY).attr("y2", zeroY)
+          .attr("stroke", axisCol).attr("stroke-width", 1.2);
+
+        g.append("g").attr("transform", `translate(0,${ih})`).call(d3.axisBottom(x))
+          .selectAll("text").attr("fill", axisCol).style("font-size", "12px").style("font-weight", "600");
+        g.append("g").call(d3.axisLeft(y).ticks(5).tickFormat(v => Math.abs(v) >= 1000 ? `${v / 1000}k` : v))
+          .selectAll("text").attr("fill", axisCol).style("font-size", "11px");
+
+        g.selectAll("rect.bar").data(data).enter().append("rect")
+          .attr("class", "bar")
+          .attr("x", d => x(d.label)).attr("width", x.bandwidth())
+          .attr("y", d => d.value >= 0 ? y(d.value) : zeroY)
+          .attr("height", d => Math.max(Math.abs(y(d.value) - zeroY), d.value === 0 ? 2 : 0))
+          .attr("rx", 5).attr("fill", d => d.color || "#38bdf8")
+          .attr("opacity", d => d.dim ? 0.35 : 1);
+
+        g.selectAll(".lbl").data(data).enter().append("text")
+          .attr("x", d => x(d.label) + x.bandwidth() / 2)
+          .attr("y", d => d.value >= 0 ? y(d.value) - 7 : y(d.value) + 14)
+          .attr("text-anchor", "middle")
+          .attr("fill", valCol).attr("opacity", d => d.dim ? 0.55 : 1)
+          .style("font-size", "11.5px").style("font-weight", "700")
+          .text(d => {
+            const absVal = Math.abs(d.value);
+            const sign = d.value < 0 ? "-" : "";
+            const num = absVal >= 1000 ? absVal.toLocaleString("en-US") : absVal;
+            return `${sign}${prefix}${num}${suffix}`;
+          });
+
+        if (refLine !== null) {
+          g.append("line")
+            .attr("x1", 0).attr("x2", iw)
+            .attr("y1", y(refLine)).attr("y2", y(refLine))
+            .attr("stroke", "#fbbf24").attr("stroke-width", 2)
+            .attr("stroke-dasharray", "6,4");
+          if (refLabel) {
+            g.append("text")
+              .attr("x", iw - 2).attr("y", y(refLine) - 6)
+              .attr("text-anchor", "end")
+              .attr("fill", darkMode ? "#fbbf24" : "#b45309")
+              .style("font-size", "11px").style("font-weight", "700")
+              .text(refLabel);
+          }
+        }
+      }, [data, prefix, suffix, refLine, refLabel, darkMode]);
+
+      return (
+        <div className={`rounded-xl border p-3.5 flex flex-col min-h-0 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"} ${className}`}>
+          {title && <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-1.5 shrink-0">{title}</div>}
+          <div className="flex-1 flex items-center justify-center min-h-0">
+            <svg ref={svgRef} className="w-full h-full max-h-[340px] block" />
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       CODE BLOCK WITH 1-CLICK COPY (FULL-HEIGHT STRETCH FRIENDLY)
+       ========================================================================= */
+    function CodeBlock({ label, code, output, error, grow = false, compact = false, darkMode }) {
+      const [copied, setCopied] = useState(false);
+      const copy = () => {
+        navigator.clipboard.writeText(code);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1200);
+      };
+      return (
+        <div className={`flex flex-col gap-1.5 min-h-0 ${grow ? "h-full" : ""}`}>
+          <div className={`rounded-xl border border-slate-800 overflow-hidden bg-slate-950 flex flex-col ${grow ? "flex-1" : ""}`}>
+            <div className="flex items-center justify-between px-3.5 py-1.5 bg-slate-900/90 border-b border-slate-800 text-[11px] font-mono text-slate-400 shrink-0">
+              <span>{label || "python"}</span>
+              <button onClick={copy} className="px-2 py-0.5 rounded bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-sky-400 font-semibold">
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <pre className={`code-pre ${compact ? "p-3 text-xs sm:text-[13px]" : "p-3.5 text-xs sm:text-[14px]"} text-slate-100 overflow-x-auto m-0 ${grow ? "flex-1 flex flex-col justify-center" : ""}`}>{code}</pre>
+          </div>
+          {output && (
+            <div className={`rounded-xl border px-3.5 py-2 font-mono text-xs sm:text-[13px] whitespace-pre-wrap shrink-0 ${
+              darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900"
+            }`}>
+              <span className="font-bold opacity-75">OUT: </span>{output}
+            </div>
+          )}
+          {error && (
+            <div className={`rounded-xl border px-3.5 py-2 font-mono text-xs sm:text-[13px] whitespace-pre-wrap shrink-0 ${
+              darkMode ? "border-rose-900/70 bg-rose-950/30 text-rose-300" : "border-rose-300 bg-rose-50 text-rose-900"
+            }`}>
+              <span className="font-bold opacity-75">ERR: </span>{error}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       SVG 1: MANUAL vs LOOP FLOWCHART (SLIDE 04)
+       ========================================================================= */
+    function LoopFlowSVG({ darkMode }) {
+      const boxFill = darkMode ? "#0f172a" : "#f8fafc";
+      const boxStroke = darkMode ? "#334155" : "#cbd5e1";
+      const txt = darkMode ? "#f1f5f9" : "#0f172a";
+      const muted = darkMode ? "#94a3b8" : "#64748b";
+      return (
+        <div className={`rounded-xl border p-3.5 flex-1 flex flex-col min-h-0 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"}`}>
+          <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-1.5 shrink-0">
+            Visual Flow: Repeating Without vs. With a Loop
+          </div>
+          <div className="flex-1 flex items-center justify-center min-h-0">
+            <svg viewBox="0 0 920 205" className="w-full h-full max-h-[260px] block" preserveAspectRatio="xMidYMid meet">
+              <defs>
+                <marker id="arrL" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill={muted} />
+                </marker>
+                <marker id="arrSky" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                </marker>
+              </defs>
+
+              <text x="155" y="20" textAnchor="middle" fill="#f87171" fontSize="12.5" fontWeight="700" fontFamily="Consolas, monospace">WITHOUT LOOP (500 LINES)</text>
+              {['print("Rahul")', 'print("Priya")', 'print("Arun")', '... 500 students'].map((line, i) => (
+                <g key={i}>
+                  <rect x="40" y={32 + i * 40} width="230" height="31" rx="6" fill={i === 3 ? (darkMode ? "#4c0519" : "#ffe4e6") : boxFill} stroke={i === 3 ? "#f43f5e" : boxStroke} strokeWidth="1.5" />
+                  <text x="155" y={52 + i * 40} textAnchor="middle" fill={i === 3 ? (darkMode ? "#fecdd3" : "#9f1239") : txt} fontSize="12.5" fontFamily="Consolas, monospace">{line}</text>
+                  {i < 3 && <line x1="155" y1={63 + i * 40} x2="155" y2={71 + i * 40} stroke={muted} strokeWidth="1.5" markerEnd="url(#arrL)" />}
+                </g>
+              ))}
+
+              <line x1="310" y1="12" x2="310" y2="195" stroke={boxStroke} strokeWidth="1.4" strokeDasharray="5,5" />
+
+              <text x="615" y="20" textAnchor="middle" fill="#38bdf8" fontSize="12.5" fontWeight="700" fontFamily="Consolas, monospace">WITH A LOOP (2–3 LINES FOR ANY SIZE)</text>
+              <rect x="520" y="34" width="190" height="32" rx="7" fill={boxFill} stroke={boxStroke} strokeWidth="1.6" />
+              <text x="615" y="54" textAnchor="middle" fill={txt} fontSize="12.5" fontFamily="Consolas, monospace">start sequence / cond</text>
+              <line x1="615" y1="66" x2="615" y2="83" stroke={muted} strokeWidth="1.8" markerEnd="url(#arrL)" />
+
+              <polygon points="615,85 725,120 615,155 505,120" fill={darkMode ? "#0c4a6e" : "#e0f2fe"} stroke="#38bdf8" strokeWidth="2" />
+              <text x="615" y="124" textAnchor="middle" fill={txt} fontSize="12.5" fontWeight="700" fontFamily="Consolas, monospace">More items / True?</text>
+
+              <line x1="725" y1="120" x2="764" y2="120" stroke="#10b981" strokeWidth="2" markerEnd="url(#arrL)" />
+              <text x="744" y="111" textAnchor="middle" fill="#10b981" fontSize="11.5" fontWeight="700" fontFamily="Consolas, monospace">Yes</text>
+              <rect x="766" y="97" width="134" height="46" rx="7" fill={darkMode ? "#064e3b" : "#d1fae5"} stroke="#10b981" strokeWidth="1.6" />
+              <text x="833" y="118" textAnchor="middle" fill={darkMode ? "#a7f3d0" : "#065f46"} fontSize="12" fontWeight="700" fontFamily="Consolas, monospace">run body</text>
+              <text x="833" y="134" textAnchor="middle" fill={darkMode ? "#6ee7b7" : "#047857"} fontSize="10" fontFamily="Inter, sans-serif">(1 iteration)</text>
+
+              <path d="M 833 97 L 833 74 L 615 74 L 615 83" fill="none" stroke="#38bdf8" strokeWidth="2" markerEnd="url(#arrSky)" />
+              <text x="724" y="68" textAnchor="middle" fill="#38bdf8" fontSize="10.5" fontWeight="700" fontFamily="Consolas, monospace">next item / re-check</text>
+
+              <line x1="505" y1="120" x2="458" y2="120" stroke="#f59e0b" strokeWidth="2" markerEnd="url(#arrL)" />
+              <text x="482" y="111" textAnchor="middle" fill="#f59e0b" fontSize="11.5" fontWeight="700" fontFamily="Consolas, monospace">No</text>
+              <rect x="342" y="97" width="114" height="46" rx="7" fill={darkMode ? "#451a03" : "#fef3c7"} stroke="#f59e0b" strokeWidth="1.6" />
+              <text x="399" y="124" textAnchor="middle" fill={darkMode ? "#fde68a" : "#92400e"} fontSize="12" fontWeight="700" fontFamily="Consolas, monospace">stop loop</text>
+
+              <text x="615" y="186" textAnchor="middle" fill={muted} fontSize="12" fontFamily="Inter, Segoe UI, sans-serif">
+                Two main loops: for &amp; while &nbsp;|&nbsp; Two loop controls: break &amp; continue
+              </text>
+            </svg>
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       SVG 2: COMPACT FLOW DIAGRAM FOR BREAK / CONTINUE (SLIDES 10 & 11)
+       ========================================================================= */
+    function ControlKeywordSVG({ kind, darkMode }) {
+      const txt = darkMode ? "#f1f5f9" : "#0f172a";
+      const muted = darkMode ? "#94a3b8" : "#64748b";
+      const isBreak = kind === "break";
+      return (
+        <div className={`rounded-xl border p-3 shrink-0 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"}`}>
+          <div className={`text-[11px] font-mono uppercase tracking-wider font-semibold mb-1 ${isBreak ? "text-rose-500" : "text-amber-500"}`}>
+            {isBreak ? "break — Terminates the Nearest Enclosing Loop Completely" : "continue — Skips Current Iteration & Moves to Next"}
+          </div>
+          <svg viewBox="0 0 560 95" className="w-full block" style={{ maxHeight: "98px" }}>
+            <defs>
+              <marker id={`arr-${kind}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill={isBreak ? "#f43f5e" : "#f59e0b"} />
+              </marker>
+              <marker id={`arr-ok-${kind}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" />
+              </marker>
+            </defs>
+            {(isBreak ? ["num=1", "num=2", "num=3", "num=4!", "num=5"] : ["num=1", "num=2", "num=3!", "num=4", "num=5"]).map((lbl, i) => {
+              const x = 18 + i * 106;
+              const isHit = isBreak ? i === 3 : i === 2;
+              const isSkipped = isBreak && i > 3;
+              const fill = isHit
+                ? (isBreak ? (darkMode ? "#4c0519" : "#ffe4e6") : (darkMode ? "#451a03" : "#fef3c7"))
+                : isSkipped
+                ? (darkMode ? "#0f172a" : "#f1f5f9")
+                : (darkMode ? "#064e3b" : "#d1fae5");
+              const stroke = isHit ? (isBreak ? "#f43f5e" : "#f59e0b") : isSkipped ? "#475569" : "#10b981";
+              return (
+                <g key={i} opacity={isSkipped ? 0.35 : 1}>
+                  <rect x={x} y="24" width="84" height="36" rx="7" fill={fill} stroke={stroke} strokeWidth="1.7" strokeDasharray={isSkipped ? "4,3" : "none"} />
+                  <text x={x + 42} y="46" textAnchor="middle" fill={isSkipped ? muted : txt} fontSize="12" fontWeight="700" fontFamily="Consolas, monospace">{lbl}</text>
+                  {((isBreak && i < 3) || (!isBreak && (i < 1 || i === 3))) && (
+                    <line x1={x + 84} y1="42" x2={x + 104} y2="42" stroke="#10b981" strokeWidth="1.8" markerEnd={`url(#arr-ok-${kind})`} />
+                  )}
+                </g>
+              );
+            })}
+            {isBreak ? (
+              <>
+                <path d="M 378 60 L 378 82 L 548 82" fill="none" stroke="#f43f5e" strokeWidth="2" markerEnd="url(#arr-break)" />
+                <text x="462" y="77" textAnchor="middle" fill="#f43f5e" fontSize="10.5" fontWeight="700" fontFamily="Consolas, monospace">break → exit (4 &amp; 5 not printed)</text>
+              </>
+            ) : (
+              <>
+                <path d="M 272 24 Q 325 2 378 22" fill="none" stroke="#f59e0b" strokeWidth="2" markerEnd="url(#arr-continue)" />
+                <text x="325" y="12" textAnchor="middle" fill="#f59e0b" fontSize="10.5" fontWeight="700" fontFamily="Consolas, monospace">continue (skip 3)</text>
+                <text x="280" y="84" textAnchor="middle" fill={muted} fontSize="11" fontFamily="Inter, sans-serif">Output: 1, 2, 4, 5 — loop does NOT stop at 3</text>
+              </>
+            )}
+          </svg>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       INTERACTIVE SAFE INFINITE LOOP DEMO (SLIDE 08 — 1s INTERVAL, NO FREEZE!)
+       ========================================================================= */
+    function InfiniteLoopDemo({ darkMode }) {
+      const [running, setRunning] = useState(false);
+      const [logs, setLogs] = useState([]);
+      const [count, setCount] = useState(1);
+      const logEndRef = useRef(null);
+
+      useEffect(() => {
+        if (!running) return;
+        const id = setInterval(() => {
+          setCount(prev => {
+            setLogs(old => [...old.slice(-7), `Iteration: ${prev}`]);
+            return prev + 1;
+          });
+        }, 1000);
+        return () => clearInterval(id);
+      }, [running]);
+
+      useEffect(() => {
+        if (logEndRef.current) logEndRef.current.scrollIntoView({ behavior: "smooth" });
+      }, [logs]);
+
+      const handleStart = () => {
+        if (running) return;
+        setLogs(old => old.length === 0 ? ["Iteration: 1"] : old);
+        if (logs.length === 0) setCount(2);
+        setRunning(true);
+      };
+      const handleStop = () => setRunning(false);
+      const handleReset = () => { setRunning(false); setLogs([]); setCount(1); };
+
+      const box = darkMode ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+      return (
+        <div className={`rounded-xl border p-4 flex flex-col gap-3 h-full ${box}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-mono font-bold uppercase tracking-wider text-rose-500 flex items-center gap-2">
+              <span className={`inline-block w-2.5 h-2.5 rounded-full ${running ? "bg-rose-500" : "bg-slate-500"}`} />
+              Safe Classroom Simulator (time.sleep(1))
+            </div>
+            <span className={`text-[11px] font-mono px-2 py-0.5 rounded ${
+              running ? "bg-rose-500/20 text-rose-400" : "bg-slate-800 text-slate-400"
+            }`}>
+              {running ? "RUNNING [*] — condition True" : "STOPPED"}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-2 text-xs font-mono">
+            <button onClick={handleStart} disabled={running} className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold disabled:opacity-40">
+              ▶ Start while True
+            </button>
+            <button onClick={handleStop} disabled={!running} className="px-3.5 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold disabled:opacity-40">
+              ■ Interrupt Kernel / Ctrl+C
+            </button>
+            <button onClick={handleReset} className={`px-3 py-1.5 rounded-lg border font-semibold ${darkMode ? "bg-slate-900 border-slate-700 text-slate-200" : "bg-white border-slate-300"}`}>
+              Reset
+            </button>
+          </div>
+
+          <div className="rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-xs sm:text-[13px] text-emerald-300 flex-1 min-h-[145px] max-h-[220px] overflow-y-auto space-y-1">
+            {logs.length === 0 ? (
+              <div className="text-slate-500 italic">Click "Start while True" to print 1 iteration per second safely in the browser.</div>
+            ) : (
+              logs.map((line, i) => <div key={i}>{line}</div>)
+            )}
+            {!running && logs.length > 0 && (
+              <div className="text-rose-400 font-bold pt-1">KeyboardInterrupt — Manually stopped by user!</div>
+            )}
+            <div ref={logEndRef} />
+          </div>
+
+          <div className={`text-xs rounded-lg border-l-4 border-l-sky-500 px-3 py-2 ${darkMode ? "bg-slate-900/80 border border-slate-800" : "bg-sky-50 border border-sky-200"}`}>
+            <strong>Trainer line:</strong> "Because <code>while True</code> never becomes <code>False</code>, this keeps repeating until we manually stop it."
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       INTERACTIVE SALES LOOP VISUALIZER (SLIDE 14)
+       ========================================================================= */
+    function SalesLoopLab({ darkMode }) {
+      const presets = {
+        total: { label: "Total (₹5,400)", text: "1200, 1500, 900, 1800", mode: "for" },
+        brk: { label: "Break >= 3000", text: "1200, 900, 1500, 800", mode: "break" },
+        cont: { label: "Skip < 500", text: "1200, 300, 1500, 200, 900", mode: "continue" },
+      };
+
+      const [inputStr, setInputStr] = useState(presets.total.text);
+      const [mode, setMode] = useState("for");
+      const [cap, setCap] = useState(3000);
+      const [minVal, setMinVal] = useState(500);
+      const [stepIdx, setStepIdx] = useState(-1);
+
+      const values = inputStr
+        .split(",")
+        .map(x => Number(x.trim()))
+        .filter(n => !isNaN(n));
+
+      const trace = [];
+      let runningTotal = 0;
+      let validCount = 0;
+      let stoppedAt = null;
+      for (let i = 0; i < values.length; i++) {
+        const v = values[i];
+        if (stoppedAt !== null) {
+          trace.push({ i, v, action: "NOT PROCESSED", totalAfter: runningTotal, countAfter: validCount, color: "#475569", dim: true });
+          continue;
+        }
+        if (mode === "continue" && v < minVal) {
+          trace.push({ i, v, action: `SKIPPED (< ${minVal})`, totalAfter: runningTotal, countAfter: validCount, color: "#f87171", dim: false });
+          continue;
+        }
+        runningTotal += v;
+        validCount += 1;
+        if (mode === "break" && runningTotal >= cap) {
+          stoppedAt = i;
+          trace.push({ i, v, action: "TARGET HIT → BREAK", totalAfter: runningTotal, countAfter: validCount, color: "#fbbf24", dim: false });
+        } else {
+          trace.push({ i, v, action: "ADDED", totalAfter: runningTotal, countAfter: validCount, color: "#34d399", dim: false });
+        }
+      }
+
+      const activeTrace = stepIdx >= 0 ? trace.slice(0, Math.min(stepIdx + 1, trace.length)) : [];
+      const curState = activeTrace.length > 0 ? activeTrace[activeTrace.length - 1] : null;
+      const curTotal = curState ? curState.totalAfter : 0;
+      const curCount = curState ? curState.countAfter : 0;
+      const curAvg = curCount > 0 ? curTotal / curCount : 0;
+      const isDone = stepIdx >= trace.length - 1 || (curState && curState.action === "TARGET HIT → BREAK");
+
+      const handleStep = () => { if (values.length > 0 && !isDone) setStepIdx(p => p + 1); };
+      const handleRunAll = () => {
+        if (values.length === 0) return;
+        const bIdx = trace.findIndex(t => t.action === "TARGET HIT → BREAK");
+        setStepIdx(bIdx >= 0 ? bIdx : trace.length - 1);
+      };
+      const loadPreset = (k) => { setInputStr(presets[k].text); setMode(presets[k].mode); setStepIdx(-1); };
+
+      const chartData = values.map((v, i) => {
+        if (i <= stepIdx && trace[i]) return { label: `S${i + 1}`, value: v, color: trace[i].color, dim: trace[i].dim };
+        return { label: `S${i + 1}`, value: v, color: "#38bdf8", dim: stepIdx >= 0 };
+      });
+
+      const codeSnippet = mode === "for"
+        ? `total_sales = 0\nfor amount in [${values.join(", ")}]:\n    total_sales += amount\nprint("Total Sales:", total_sales)`
+        : mode === "continue"
+        ? `total_sales = 0\nfor amount in [${values.join(", ")}]:\n    if amount < ${minVal}:\n        continue\n    total_sales += amount\nprint("Subtotal:", total_sales)`
+        : `total_sales = 0\nfor amount in [${values.join(", ")}]:\n    total_sales += amount\n    if total_sales >= ${cap}:\n        break\nprint("Processed Total:", total_sales)`;
+
+      const inp = darkMode ? "bg-slate-950 border-slate-800 text-slate-100" : "bg-white border-slate-300 text-slate-900";
+      const box = darkMode ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+          <div className="lg:col-span-6 flex flex-col gap-2.5 justify-between">
+            <div className={`rounded-xl border p-3.5 flex flex-col gap-2.5 text-xs font-mono ${box}`}>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="opacity-65">Presets:</span>
+                {Object.entries(presets).map(([k, p]) => (
+                  <button key={k} onClick={() => loadPreset(k)} className={`px-2.5 py-1 rounded border ${mode === p.mode && inputStr === p.text ? "bg-sky-500 text-slate-950 border-sky-500 font-bold" : inp}`}>
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+                <div className="sm:col-span-2">
+                  <label className="opacity-70 block mb-0.5">sales list</label>
+                  <input value={inputStr} onChange={e => { setInputStr(e.target.value); setStepIdx(-1); }} className={`w-full px-2.5 py-1 rounded border ${inp}`} />
+                </div>
+                <div>
+                  <label className="opacity-70 block mb-0.5">Mode</label>
+                  <select value={mode} onChange={e => { setMode(e.target.value); setStepIdx(-1); }} className={`w-full px-2 py-1 rounded border ${inp}`}>
+                    <option value="for">for (Total)</option>
+                    <option value="break">break (&ge; target)</option>
+                    <option value="continue">continue (&lt; min)</option>
+                  </select>
+                </div>
+              </div>
+              {mode === "break" && (
+                <div>
+                  <label className="opacity-70">Target: {cap}</label>
+                  <input type="range" min="1500" max="5000" step="300" value={cap} onChange={e => { setCap(Number(e.target.value)); setStepIdx(-1); }} className="w-full accent-amber-500" />
+                </div>
+              )}
+              {mode === "continue" && (
+                <div>
+                  <label className="opacity-70">Skip if amount &lt; {minVal}</label>
+                  <input type="range" min="100" max="1500" step="100" value={minVal} onChange={e => { setMinVal(Number(e.target.value)); setStepIdx(-1); }} className="w-full accent-rose-500" />
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <button onClick={handleStep} disabled={isDone || values.length === 0} className="px-3.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold disabled:opacity-35">Step &rarr;</button>
+                <button onClick={handleRunAll} disabled={values.length === 0} className="px-3.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold disabled:opacity-35">Run All</button>
+                <button onClick={() => setStepIdx(-1)} className={`px-3 py-1 rounded-lg border font-semibold ${inp}`}>Reset</button>
+              </div>
+            </div>
+
+            <CodeBlock darkMode={darkMode} compact={true} label={`live_loop.py (${mode})`} code={codeSnippet} />
+
+            <div className={`rounded-xl border p-3 font-mono text-xs flex-1 min-h-[110px] max-h-[165px] overflow-y-auto ${box}`}>
+              <div className="text-[10.5px] uppercase tracking-wider text-sky-500 font-semibold mb-1">Iteration Log</div>
+              {activeTrace.length === 0 ? (
+                <div className="opacity-60 italic">Click "Step →" or "Run All" to trace each sales value.</div>
+              ) : (
+                <div className="space-y-1">
+                  {activeTrace.map(row => (
+                    <div key={row.i} className={`flex flex-wrap justify-between px-2 py-0.5 rounded ${
+                      row.action.includes("BREAK") ? "bg-amber-500/20 text-amber-400 font-bold"
+                      : row.action.includes("SKIPPED") ? "bg-rose-500/20 text-rose-400"
+                      : darkMode ? "bg-emerald-950/40 text-emerald-300" : "bg-emerald-50 text-emerald-800"
+                    }`}>
+                      <span>S{row.i + 1}: {row.v}</span>
+                      <span>{row.action}</span>
+                      <span className="mono-num">total = {row.totalAfter}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 flex flex-col gap-3 min-h-0">
+            <div className={`rounded-xl border p-3.5 grid grid-cols-3 gap-3 text-center font-mono shrink-0 ${box}`}>
+              <div><div className="text-[10.5px] opacity-65 uppercase">total / subtotal</div><div className="text-lg font-bold text-emerald-400 mono-num">{curTotal.toLocaleString("en-US")}</div></div>
+              <div><div className="text-[10.5px] opacity-65 uppercase">processed</div><div className="text-lg font-bold text-sky-400 mono-num">{curCount}</div></div>
+              <div><div className="text-[10.5px] opacity-65 uppercase">average</div><div className="text-lg font-bold text-amber-400 mono-num">{curAvg.toLocaleString("en-US", { maximumFractionDigits: 1 })}</div></div>
+            </div>
+            <MiniBarChart
+              darkMode={darkMode}
+              title="Sales Values (Green=Added • Red=Skipped • Amber=Break)"
+              className="flex-1"
+              data={chartData.length > 0 ? chartData : [{ label: "None", value: 0, color: "#475569" }]}
+            />
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       WRITTEN ASSESSMENT (25 MARKS — PEN & PAPER / NOTEBOOK)
+       ========================================================================= */
+    function Day5WrittenAssessment({ darkMode }) {
+      const [showKey, setShowKey] = useState(false);
+      const box = darkMode ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+      return (
+        <div className="flex flex-col gap-3 h-full justify-between text-sm">
+          <div className="flex items-center justify-between gap-2 shrink-0">
+            <span className="font-mono text-xs sm:text-sm opacity-75">Write answers in your notebook &bull; Time: 25 mins &bull; Total: 25 Marks</span>
+            <button onClick={() => setShowKey(s => !s)} className="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs sm:text-sm">
+              {showKey ? "Hide Answer Key" : "Show Answer Key"}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 items-stretch min-h-0">
+            <div className={`p-4 rounded-xl border flex flex-col ${box}`}>
+              <div className="font-mono font-bold text-sky-500 text-xs uppercase mb-2">Part A — Predict Output (10 Marks)</div>
+              <pre className="code-pre bg-slate-950 text-slate-200 p-4 rounded-lg border border-slate-800 text-xs sm:text-[13px] flex-1 flex flex-col justify-center">{`1. for n in range(1, 5):
+       print(n, end=" ")
+
+2. for n in range(1, 6):
+       if n == 4: break
+       print(n, end=" ")
+
+3. for n in range(1, 6):
+       if n == 3: continue
+       print(n, end=" ")
+
+4. n = 0
+   while n < 5:
+       n += 1
+       if n == 3: continue
+       print(n, end=" ")
+
+5. print(type({}), type(set()))`}</pre>
+            </div>
+            <div className="flex flex-col gap-3.5 justify-between">
+              <div className={`p-4 rounded-xl border flex-1 flex flex-col justify-center ${box}`}>
+                <div className="font-mono font-bold text-amber-500 text-xs uppercase mb-2">Part B — Spot &amp; Fix 3 Bugs (6 Marks)</div>
+                <pre className="code-pre bg-slate-950 text-rose-300 p-3.5 rounded-lg border border-slate-800 text-xs sm:text-[13px]">{`1. for number in range(5):
+   print(number)
+
+2. number = 1
+   while number <= 5:
+       print(number)
+
+3. break   # outside any loop`}</pre>
+              </div>
+              <div className={`p-4 rounded-xl border flex-1 flex flex-col justify-center ${box}`}>
+                <div className="font-mono font-bold text-emerald-500 text-xs uppercase mb-2">Part C — Write Code on Paper (9 Marks)</div>
+                <p className="opacity-90 leading-relaxed text-sm">
+                  Given <code>sales = [1400, 300, 2200, 200, 1900, 3000]</code>: use a <code>for</code> loop with <code>continue</code> to skip values <code>&lt; 500</code>. Print each processed value, the <code>subtotal</code>, count of processed items, and average.
+                </p>
+              </div>
+            </div>
+          </div>
+          {showKey && (
+            <div className={`p-3 rounded-xl border font-mono text-xs sm:text-[12.5px] whitespace-pre-wrap shrink-0 ${darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900"}`}>
+              <strong>Key:</strong> A: 1) 1 2 3 4 | 2) 1 2 3 | 3) 1 2 4 5 | 4) 1 2 4 5 | 5) &lt;class 'dict'&gt; &lt;class 'set'&gt;
+              {"\n"}B: 1) Indent print(number) by 4 spaces | 2) Add number += 1 (else infinite loop) | 3) Place break inside a for/while loop
+              {"\n"}C Output: 1400, 2200, 1900, 3000 | Subtotal: 8500 | Count: 4 | Avg: 2125.0
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       FULL-VIEWPORT SPACE-EFFICIENT SLIDE DECK SHELL
+       ========================================================================= */
+    function DeckShell({ slides, brandLabel, footerText }) {
+      const [current, setCurrent] = useState(0);
+      const [darkMode, setDarkMode] = useState(true);
+      const [editMode, setEditMode] = useState(false);
+
+      useEffect(() => {
+        document.documentElement.classList.toggle("dark", darkMode);
+        document.body.className = darkMode ? "bg-slate-950 text-slate-100" : "bg-slate-100 text-slate-900";
+      }, [darkMode]);
+
+      useEffect(() => {
+        const onKey = (e) => {
+          if (editMode || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+          if (e.key === 'ArrowRight' || e.key === 'PageDown') setCurrent(c => Math.min(c + 1, slides.length - 1));
+          if (e.key === 'ArrowLeft' || e.key === 'PageUp') setCurrent(c => Math.max(c - 1, 0));
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+      }, [editMode, slides.length]);
+
+      const fullScreen = () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+        else document.exitFullscreen();
+      };
+
+      const slide = slides[current];
+      const pct = ((current + 1) / slides.length) * 100;
+      const btnBase = darkMode
+        ? "bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-800"
+        : "bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300";
+
+      return (
+        <div className="h-screen flex flex-col">
+          <header className={`flex flex-wrap items-center justify-between gap-2 px-5 py-2 border-b text-xs shrink-0 ${
+            darkMode ? "bg-slate-950 border-slate-800" : "bg-white border-slate-200"
+          }`}>
+            <span className="font-mono font-bold text-sky-500 tracking-wide text-sm">{brandLabel}</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select value={current} onChange={e => setCurrent(Number(e.target.value))} className={`px-2.5 py-1 rounded border text-xs font-medium ${btnBase}`}>
+                {slides.map((s, i) => <option key={i} value={i}>{s.title}</option>)}
+              </select>
+              <span className="font-mono opacity-60 px-1.5">{current + 1}/{slides.length}</span>
+              <button onClick={() => setCurrent(c => Math.max(0, c - 1))} disabled={current === 0} className={`px-2.5 py-1 rounded border disabled:opacity-30 ${btnBase}`}>&#8592;</button>
+              <button onClick={() => setCurrent(c => Math.min(slides.length - 1, c + 1))} disabled={current === slides.length - 1} className="px-2.5 py-1 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold disabled:opacity-30">&#8594;</button>
+              <button onClick={() => setDarkMode(d => !d)} className={`px-2.5 py-1 rounded border ${btnBase}`}>{darkMode ? "Light" : "Dark"}</button>
+              <button onClick={() => setEditMode(m => !m)} className={`px-2.5 py-1 rounded border ${editMode ? "bg-amber-400 text-slate-950 border-amber-400 font-bold" : btnBase}`}>{editMode ? "Edit ON" : "Edit"}</button>
+              <button onClick={fullScreen} className={`px-2.5 py-1 rounded border ${btnBase}`}>F11</button>
+            </div>
+          </header>
+
+          <div className={`w-full h-1 shrink-0 ${darkMode ? "bg-slate-800" : "bg-slate-200"}`}>
+            <div className="h-full bg-sky-500" style={{ width: `${pct}%` }} />
+          </div>
+
+          <main className="flex-1 min-h-0 flex p-3 sm:p-4 overflow-hidden">
+            <div
+              contentEditable={editMode}
+              suppressContentEditableWarning={true}
+              className={`w-full max-w-[1600px] mx-auto h-full rounded-xl border px-6 sm:px-9 py-4 flex flex-col overflow-hidden ${
+                darkMode ? "bg-slate-900/90 border-slate-800" : "bg-white border-slate-200 shadow-sm"
+              }`}
+            >
+              <div className={`shrink-0 pb-2.5 mb-3.5 border-b ${darkMode ? "border-slate-800/80" : "border-slate-200"}`}>
+                <div className="text-[11px] font-mono uppercase tracking-widest text-sky-500 font-semibold mb-0.5">{slide.tag}</div>
+                <h2 className="text-xl sm:text-2xl lg:text-[26px] font-bold tracking-tight">{slide.heading}</h2>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col">
+                <div className="flex-1 flex flex-col justify-center min-h-fit">
+                  {slide.render(darkMode)}
+                </div>
+              </div>
+
+              <footer className={`shrink-0 flex justify-between items-center text-[11px] font-mono opacity-60 border-t pt-2 mt-3 ${
+                darkMode ? "border-slate-800" : "border-slate-200"
+              }`}>
+                <span>{footerText}</span>
+                <span>Slide {current + 1} of {slides.length}</span>
+              </footer>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       DAY 5 COMPLETE PACKED MINIMAL DECK (18 SLIDES)
+       ========================================================================= */
+    function Day5App() {
+      const [solOpen, setSolOpen] = useState(false);
+      const c = (dm) => dm ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+      const th = (dm) => dm ? "bg-slate-800 text-sky-400 border-slate-700" : "bg-slate-100 text-sky-800 border-slate-300";
+      const td = (dm) => dm ? "border-slate-800" : "border-slate-200";
+
+      const slides = [
+        /* 01 */ {
+          title: "01. Overview & Learning Objectives",
+          tag: "Day 5 • 05_loops_for_and_while.ipynb • 3 Hours",
+          heading: "Collection Data Types, Loops & Infinite Loops",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 h-full items-stretch">
+              <div className="lg:col-span-7 flex flex-col justify-between gap-3.5">
+                <p className="text-base leading-relaxed opacity-90">
+                  Opens with Python's <strong>4 collection types</strong> (<code>list</code>, <code>tuple</code>, <code>dict</code>, <code>set</code>), then covers <code>for</code>, <code>while</code>, <strong>infinite loops</strong>, <code>break</code>, <code>continue</code>, and hands-on <strong>sales value processing</strong>.
+                </p>
+                <div className="grid grid-cols-2 gap-3 flex-1">
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-purple-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-purple-400 text-sm sm:text-base mb-0.5">1. Collections (4 Types)</strong>
+                    <p className="text-xs sm:text-sm opacity-85"><code>list []</code>, <code>tuple ()</code>, <code>dict &#123;k:v&#125;</code>, <code>set &#123;&#125;</code></p>
+                  </div>
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-sky-500 text-sm sm:text-base mb-0.5">2. for Loop &amp; range()</strong>
+                    <p className="text-xs sm:text-sm opacity-85">Syntax, iterations &amp; integer sequences</p>
+                  </div>
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-emerald-500 text-sm sm:text-base mb-0.5">3. while &amp; Infinite Loops</strong>
+                    <p className="text-xs sm:text-sm opacity-85">Condition loops + safe <code>time.sleep(1)</code> demo</p>
+                  </div>
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-amber-500 text-sm sm:text-base mb-0.5">4. break, continue &amp; Sales Lab</strong>
+                    <p className="text-xs sm:text-sm opacity-85">5 practicals + 7 exercises + 25-mark test</p>
+                  </div>
+                </div>
+                <div className={`px-4 py-2 rounded-lg border font-mono text-[11.5px] flex flex-wrap justify-between gap-2 ${c(dm)}`}>
+                  <span><strong>Objectives:</strong> Loop logic &bull; for vs while &bull; break/continue &bull; Total sales</span>
+                  <span><strong>Split:</strong> 60m Theory &bull; 100m Code &bull; 20m Practice</span>
+                </div>
+              </div>
+              <MiniBarChart
+                darkMode={dm}
+                title="Official 3-Hour Pacing (Mins)"
+                suffix="m"
+                className="lg:col-span-5"
+                data={[
+                  { label: "Theory", value: 60, color: "#38bdf8" },
+                  { label: "Live Code", value: 100, color: "#34d399" },
+                  { label: "Practice", value: 20, color: "#fbbf24" }
+                ]}
+              />
+            </div>
+          )
+        },
+        /* 02 */ {
+          title: "02. Data Types: list, tuple, dict, set",
+          tag: "Opening Foundation • Python Collection Data Types",
+          heading: "Four Collection Data Types: list, tuple, dictionary & set",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <table className="w-full border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr>
+                    <th className={`border p-2.5 text-left ${th(dm)}`}>Type</th>
+                    <th className={`border p-2.5 text-center ${th(dm)}`}>Syntax</th>
+                    <th className={`border p-2.5 text-center ${th(dm)}`}>Ordered?</th>
+                    <th className={`border p-2.5 text-center ${th(dm)}`}>Changeable?</th>
+                    <th className={`border p-2.5 text-center ${th(dm)}`}>Duplicates?</th>
+                    <th className={`border p-2.5 text-left ${th(dm)}`}>Analytics Use Case</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className={`border p-2.5 font-mono font-bold text-sky-400 ${td(dm)}`}>list</td>
+                    <td className={`border p-2.5 text-center font-mono ${td(dm)}`}>[1200, 1500]</td>
+                    <td className={`border p-2.5 text-center text-emerald-500 font-semibold ${td(dm)}`}>Yes</td>
+                    <td className={`border p-2.5 text-center text-emerald-500 font-semibold ${td(dm)}`}>Yes (Mutable)</td>
+                    <td className={`border p-2.5 text-center text-emerald-500 font-semibold ${td(dm)}`}>Yes</td>
+                    <td className={`border p-2.5 ${td(dm)}`}>Sales values, student marks</td>
+                  </tr>
+                  <tr>
+                    <td className={`border p-2.5 font-mono font-bold text-emerald-400 ${td(dm)}`}>tuple</td>
+                    <td className={`border p-2.5 text-center font-mono ${td(dm)}`}>("East", 3000)</td>
+                    <td className={`border p-2.5 text-center text-emerald-500 font-semibold ${td(dm)}`}>Yes</td>
+                    <td className={`border p-2.5 text-center text-rose-400 font-semibold ${td(dm)}`}>No (Immutable)</td>
+                    <td className={`border p-2.5 text-center text-emerald-500 font-semibold ${td(dm)}`}>Yes</td>
+                    <td className={`border p-2.5 ${td(dm)}`}>Fixed region target, coords</td>
+                  </tr>
+                  <tr>
+                    <td className={`border p-2.5 font-mono font-bold text-amber-400 ${td(dm)}`}>dict</td>
+                    <td className={`border p-2.5 text-center font-mono ${td(dm)}`}>&#123;"name": "Asha"&#125;</td>
+                    <td className={`border p-2.5 text-center text-emerald-500 font-semibold ${td(dm)}`}>Yes (3.7+)</td>
+                    <td className={`border p-2.5 text-center text-emerald-500 font-semibold ${td(dm)}`}>Yes (Mutable)</td>
+                    <td className={`border p-2.5 text-center text-rose-400 font-semibold ${td(dm)}`}>Keys: No</td>
+                    <td className={`border p-2.5 ${td(dm)}`}>Student or order record</td>
+                  </tr>
+                  <tr>
+                    <td className={`border p-2.5 font-mono font-bold text-purple-400 ${td(dm)}`}>set</td>
+                    <td className={`border p-2.5 text-center font-mono ${td(dm)}`}>&#123;"UPI", "Card"&#125;</td>
+                    <td className={`border p-2.5 text-center text-rose-400 font-semibold ${td(dm)}`}>No</td>
+                    <td className={`border p-2.5 text-center text-emerald-500 font-semibold ${td(dm)}`}>Yes (Add/Remove)</td>
+                    <td className={`border p-2.5 text-center text-rose-400 font-semibold ${td(dm)}`}>No (Unique)</td>
+                    <td className={`border p-2.5 ${td(dm)}`}>Unique cities, platforms</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 items-stretch min-h-0">
+                <div className="lg:col-span-7 flex flex-col min-h-0">
+                  <CodeBlock
+                    darkMode={dm}
+                    grow={true}
+                    label="collection_types.py"
+                    code={`sales = [1200, 1500, 900, 1800]         # list
+goal = ("East", 3000)                   # tuple
+rep = {"name": "Asha", "sales": 5400}   # dict
+cities = {"Kakinada", "Hyderabad", "Kakinada"}  # set
+
+print(type(sales), type(goal))
+print(type(rep), type(cities))
+print("Unique cities count:", len(cities))`}
+                    output={`<class 'list'> <class 'tuple'>\n<class 'dict'> <class 'set'>\nUnique cities count: 2`}
+                  />
+                </div>
+                <div className="lg:col-span-5 flex flex-col justify-between gap-2.5 text-xs sm:text-sm">
+                  <div className={`p-3.5 rounded-xl border border-l-4 border-l-sky-500 flex-1 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-sky-500 block mb-0.5">Why Collections Before Loops?</strong>
+                    Collections store <strong>multiple values under one variable</strong> so loops can process every item automatically.
+                  </div>
+                  <div className={`p-3.5 rounded-xl border border-l-4 border-l-amber-500 flex-1 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-amber-500 block mb-0.5">Empty Brace Trap</strong>
+                    <code>&#123;&#125;</code> creates an empty <strong><code>dict</code></strong>, not a <code>set</code>. Use <code>set()</code> for an empty set.
+                  </div>
+                  <div className={`px-3.5 py-2 rounded-lg border font-mono text-[11px] ${c(dm)}`}>
+                    Full ops covered separately: <strong>Day 7</strong> (Lists/Tuples) &bull; <strong>Day 8</strong> (Dicts/Sets)
+                  </div>
+                </div>
+              </div>
+            </div>
+          )
+        },
+        /* 03 */ {
+          title: "03. Practical Code: list, tuple, dict, set",
+          tag: "Opening Foundation • Quick Code Snippets",
+          heading: "Creating, Reading & Updating All 4 Collection Types",
+          render: (dm) => (
+            <div className="flex flex-col gap-3 h-full">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 items-stretch">
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="1. list — ordered & changeable ([])"
+                  code={`sales = [1200, 1500, 900]
+sales.append(1800)           # add new value
+print("First:", sales[0], "| List:", sales)`}
+                  output={`First: 1200 | List: [1200, 1500, 900, 1800]`}
+                />
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="2. tuple — ordered & fixed (())"
+                  code={`goal = ("East", 3000)
+print("Region:", goal[0], "| Target:", goal[1])
+# goal[1] = 4000  --> TypeError: immutable!`}
+                  output={`Region: East | Target: 3000`}
+                />
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="3. dict — key : value pairs ({})"
+                  code={`rep = {"name": "Asha", "sales": 5400}
+rep["region"] = "East"       # add new key
+print(rep["name"], "->", rep["sales"], "| Keys:", list(rep.keys()))`}
+                  output={`Asha -> 5400 | Keys: ['name', 'sales', 'region']`}
+                />
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="4. set — unique values only ({})"
+                  code={`platforms = {"Zomato", "Swiggy", "Zomato", "Website"}
+platforms.add("Swiggy")      # duplicate ignored
+print("Unique:", sorted(platforms), "| Count:", len(platforms))`}
+                  output={`Unique: ['Swiggy', 'Website', 'Zomato'] | Count: 3`}
+                />
+              </div>
+              <div className={`px-4 py-2 rounded-lg border border-l-4 border-l-sky-500 text-xs shrink-0 ${c(dm)}`}>
+                <strong>Today's scope:</strong> We use a simple <code>list</code> (e.g. <code>sales = [1200, 1500, 900, 1800]</code>) for the Day 5 practical lab. Full list indexing, slicing &amp; methods are taught on Day 7.
+              </div>
+            </div>
+          )
+        },
+        /* 04 */ {
+          title: "04. Intro to Loops & Why We Need Them",
+          tag: "Section 1 • Introduction to Loops",
+          heading: "What Is a Loop & Why Do We Need Loops?",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <div className={`px-4 py-2.5 rounded-xl border border-l-4 border-l-sky-500 text-sm shrink-0 ${c(dm)}`}>
+                <strong>Loop:</strong> A structure that repeatedly executes a block of code until a condition is met or all items finish. Types: <strong><code>for</code></strong> &amp; <strong><code>while</code></strong>. Controls: <strong><code>break</code></strong> &amp; <strong><code>continue</code></strong>.
+              </div>
+              <LoopFlowSVG darkMode={dm} />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 shrink-0">
+                <CodeBlock
+                  darkMode={dm}
+                  compact={true}
+                  label="Without a loop (repetitive)"
+                  code={`print(10)\nprint(20)\nprint(30)\nprint(40)\nprint(50)`}
+                />
+                <CodeBlock
+                  darkMode={dm}
+                  compact={true}
+                  label="With a for loop (clean & reusable)"
+                  code={`for number in range(10, 60, 10):\n    print(number)`}
+                  output={`10  20  30  40  50`}
+                />
+              </div>
+            </div>
+          )
+        },
+        /* 05 */ {
+          title: "05. for Loop, Syntax & Iterations",
+          tag: "Section 2 • for Loop",
+          heading: "for Loop Syntax, Execution & What Is an Iteration?",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 flex-1 items-stretch min-h-0">
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="basic_for_loop.py"
+                  code={`# Syntax: for variable in sequence:
+for number in [10, 20, 30, 40, 50]:
+    print(number)
+
+# Iteration = 1 complete execution of the loop body
+for number in range(1, 4):   # 3 iterations
+    print("Iter:", number)`}
+                  output={`10  20  30  40  50\nIter: 1  Iter: 2  Iter: 3`}
+                />
+                <div className={`p-4 rounded-xl border flex flex-col justify-between text-xs sm:text-sm ${c(dm)}`}>
+                  <div className="font-mono font-bold text-sky-500 text-xs uppercase">Syntax Parts</div>
+                  <ul className="list-disc pl-5 space-y-1.5 opacity-90">
+                    <li><code>for</code> starts the loop &bull; <code>variable</code> holds current item</li>
+                    <li><code>in</code> links variable to the iterable <code>sequence</code></li>
+                    <li><code>:</code> opens the loop block &bull; indented lines repeat</li>
+                    <li><strong>Iteration:</strong> one single pass executing the indented body</li>
+                  </ul>
+                  <div className="font-mono text-[11px] bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-300">
+                    <strong>for</strong> &nbsp;<span className="text-sky-400">number</span>&nbsp; <strong>in</strong> &nbsp;<span className="text-emerald-400">[10, 20, 30, 40, 50]</span><strong>:</strong> &nbsp;→&nbsp; <span className="text-amber-300">print(number)</span>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-5 gap-2.5 shrink-0 font-mono text-xs text-center">
+                {[10, 20, 30, 40, 50].map((v, i) => (
+                  <div key={v} className={`p-3 rounded-lg border ${c(dm)}`}>
+                    <div className="text-[10px] text-sky-500 font-bold uppercase">Iteration {i + 1}</div>
+                    <div className="font-bold text-sm my-0.5">number = {v}</div>
+                    <div className="text-[11px] opacity-75">prints {v}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        },
+        /* 06 */ {
+          title: "06. The range() Function",
+          tag: "Section 2.4 • Generating Integers",
+          heading: "range(stop), range(start, stop) & range(start, stop, step)",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 items-stretch">
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="Example 1: range(stop) — starts at 0"
+                  code={`for number in range(5):\n    print(number)`}
+                  output={`0  1  2  3  4   (5 is excluded)`}
+                />
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="Example 2: range(start, stop)"
+                  code={`for number in range(1, 6):\n    print(number)`}
+                  output={`1  2  3  4  5   (6 is excluded)`}
+                />
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="Example 3: range(start, stop, step)"
+                  code={`for number in range(2, 12, 2):\n    print(number)`}
+                  output={`2  4  6  8  10  (step = +2)`}
+                />
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="Example 4: Printing Student IDs"
+                  code={`for student in range(1, 6):\n    print("Student ID:", student)`}
+                  output={`Student ID: 1 ... Student ID: 5`}
+                />
+              </div>
+              <div className={`px-4 py-2 rounded-lg border border-l-4 border-l-amber-500 text-xs sm:text-sm shrink-0 ${c(dm)}`}>
+                <strong>Remember:</strong> Python starts at <code>0</code> by default, and the <code>stop</code> value is <strong>always excluded</strong>. For 1–5, write <code>range(1, 6)</code>.
+              </div>
+            </div>
+          )
+        },
+        /* 07 */ {
+          title: "07. while Loop & Step-by-Step Flow",
+          tag: "Section 3 • while Loop",
+          heading: "while Loop: Repeat While Condition Is True",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 flex-1 items-stretch min-h-0">
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="while_basic.py"
+                  code={`number = 1
+
+while number <= 5:
+    print(number)
+    number += 1     # updates 1 → 2 → 3 → 4 → 5 → 6`}
+                  output={`1  2  3  4  5  (stops when number == 6)`}
+                />
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="student_attendance.py"
+                  code={`# Real-world analogy: Exam hall lets students
+# enter WHILE the exam has not started.
+student = 1
+while student <= 5:
+    print("Student:", student)
+    student += 1`}
+                  output={`Student: 1  Student: 2  Student: 3  Student: 4  Student: 5`}
+                />
+              </div>
+              <div className="grid grid-cols-6 gap-2 shrink-0 font-mono text-xs text-center">
+                {[1, 2, 3, 4, 5, 6].map(n => {
+                  const ok = n <= 5;
+                  return (
+                    <div key={n} className={`p-2.5 rounded-lg border ${
+                      ok
+                        ? (dm ? "bg-emerald-950/35 border-emerald-800 text-emerald-300" : "bg-emerald-50 border-emerald-300 text-emerald-900")
+                        : (dm ? "bg-rose-950/35 border-rose-800 text-rose-300" : "bg-rose-50 border-rose-300 text-rose-900")
+                    }`}>
+                      <div className="font-bold">num = {n}</div>
+                      <div className="text-[11px]">{n} &lt;= 5: {ok ? "True" : "False"}</div>
+                      <div className="text-[10.5px] opacity-80">{ok ? "Execute" : "Stop Loop"}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )
+        },
+        /* 08 */ {
+          title: "08. Infinite Loops (Demo & How to Stop)",
+          tag: "Section 3.3 • Intentional & Accidental Infinite Loops",
+          heading: "Infinite Loops: while True, time.sleep(1) & Accidental Bugs",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+              <div className="lg:col-span-6 flex flex-col justify-between gap-2.5 min-h-0">
+                <CodeBlock
+                  darkMode={dm}
+                  compact={true}
+                  label="Intentional infinite loop (safe 1-sec classroom demo)"
+                  code={`# Basic form:  while True: print("The loop is running...")
+import time                     # safe 1-sec classroom demo
+
+number = 1
+while True:                     # condition is always True
+    print("Iteration:", number)
+    number += 1
+    time.sleep(1)               # wait 1 second per pass`}
+                />
+                <CodeBlock
+                  darkMode={dm}
+                  compact={true}
+                  label="Accidental infinite loop vs. Fixed version"
+                  code={`# BUG: number never changes (stays 1 forever!)
+number = 1
+while number <= 5:
+    print(number)               # missing: number += 1
+
+# FIX: update variable inside the loop body
+number = 1
+while number <= 5:
+    print(number)
+    number += 1`}
+                />
+                <div className={`px-3.5 py-2.5 rounded-lg border text-xs flex flex-wrap justify-between gap-2 ${c(dm)}`}>
+                  <span><strong>Jupyter Notebook:</strong> Click <strong>Interrupt Kernel</strong> (■ Stop)</span>
+                  <span><strong>VS Code Terminal:</strong> Press <code>Ctrl + C</code></span>
+                </div>
+              </div>
+              <div className="lg:col-span-6 flex flex-col min-h-0">
+                <InfiniteLoopDemo darkMode={dm} />
+              </div>
+            </div>
+          )
+        },
+        /* 09 */ {
+          title: "09. for vs. while Loop",
+          tag: "Section 4 • Core Comparison",
+          heading: "Difference Between for Loop and while Loop",
+          render: (dm) => (
+            <div className="flex flex-col gap-4 h-full justify-between">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 flex-1 items-stretch min-h-0">
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="for loop — iterate over items"
+                  code={`for number in range(1, 6):
+    print(number)`}
+                  output={`1  2  3  4  5`}
+                />
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="while loop — repeat while True"
+                  code={`number = 1
+while number <= 5:
+    print(number)
+    number += 1`}
+                  output={`1  2  3  4  5`}
+                />
+              </div>
+              <table className="w-full border-collapse text-sm shrink-0">
+                <thead>
+                  <tr>
+                    <th className={`border p-2.5 text-left ${th(dm)}`}>Feature</th>
+                    <th className={`border p-2.5 text-left ${th(dm)}`}>for Loop</th>
+                    <th className={`border p-2.5 text-left ${th(dm)}`}>while Loop</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td className={`border p-2.5 font-semibold ${td(dm)}`}>How it works</td><td className={`border p-2.5 ${td(dm)}`}>Processes each available item in a sequence/iterable</td><td className={`border p-2.5 ${td(dm)}`}>Repeats as long as a condition stays <code>True</code></td></tr>
+                  <tr><td className={`border p-2.5 font-semibold ${td(dm)}`}>Common uses</td><td className={`border p-2.5 ${td(dm)}`}>Lists, tuples, strings, <code>range()</code></td><td className={`border p-2.5 ${td(dm)}`}>Condition-based repetition, user input, goals</td></tr>
+                  <tr><td className={`border p-2.5 font-semibold ${td(dm)}`}>Updating variable</td><td className={`border p-2.5 ${td(dm)}`}>Moves to next item automatically</td><td className={`border p-2.5 ${td(dm)}`}>Must update manually to prevent infinite loop</td></tr>
+                </tbody>
+              </table>
+            </div>
+          )
+        },
+        /* 10 */ {
+          title: "10. Loop Control: break",
+          tag: "Section 5 • Early Loop Termination",
+          heading: "break Statement: Stop the Loop Immediately",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <ControlKeywordSVG kind="break" darkMode={dm} />
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 flex-1 items-stretch min-h-0">
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="Example 1: break in a for loop"
+                  code={`for number in range(1, 6):
+    if number == 4:
+        break          # stops entire loop
+    print(number)`}
+                  output={`1\n2\n3`}
+                />
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="Example 2: break in a while loop"
+                  code={`number = 1
+while number <= 5:
+    if number == 4:
+        break
+    print(number)
+    number += 1`}
+                  output={`1\n2\n3`}
+                />
+              </div>
+              <div className={`px-4 py-2 rounded-lg border border-l-4 border-l-rose-500 text-xs sm:text-sm shrink-0 ${c(dm)}`}>
+                <strong>Analogy:</strong> During exam document verification, finding a major issue halts the entire check. Remember: <code>break</code> exits the <em>nearest enclosing loop</em>, not just one iteration.
+              </div>
+            </div>
+          )
+        },
+        /* 11 */ {
+          title: "11. Loop Control: continue",
+          tag: "Section 6 • Skip Current Iteration",
+          heading: "continue Statement: Skip One Turn & Keep Going",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <ControlKeywordSVG kind="continue" darkMode={dm} />
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 flex-1 items-stretch min-h-0">
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="Example 1: continue in a for loop"
+                  code={`for number in range(1, 6):
+    if number == 3:
+        continue       # skips printing 3 only
+    print(number)`}
+                  output={`1\n2\n4\n5`}
+                />
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="Example 2: continue in a while loop"
+                  code={`number = 0
+while number < 5:
+    number += 1        # UPDATE BEFORE continue!
+    if number == 3:
+        continue
+    print(number)`}
+                  output={`1\n2\n4\n5`}
+                />
+              </div>
+              <div className={`px-4 py-2 rounded-lg border border-l-4 border-l-amber-500 text-xs sm:text-sm shrink-0 ${c(dm)}`}>
+                <strong>Important while Warning:</strong> Always update <code>number += 1</code> <em>before</em> <code>continue</code> inside a <code>while</code> loop — otherwise it repeats on 3 forever!
+              </div>
+            </div>
+          )
+        },
+        /* 12 */ {
+          title: "12. Sales Practicals 1–3 (for & while)",
+          tag: "Section 7 • Official Practical Lab",
+          heading: "Processing Sales Values: Display & Total (5,400)",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+              <div className="lg:col-span-7 flex flex-col justify-between gap-2.5 min-h-0">
+                <CodeBlock
+                  darkMode={dm}
+                  compact={true}
+                  label="Practical 1 & 2: Display all & Total with for loop"
+                  code={`sales = [1200, 1500, 900, 1800]   # simple list
+
+for amount in sales:              # Practical 1: display
+    print(amount)
+
+total_sales = 0                   # accumulator variable
+for amount in sales:              # Practical 2: sum
+    total_sales += amount
+print("Total Sales:", total_sales)`}
+                  output={`1200  1500  900  1800  |  Total Sales: 5400`}
+                />
+                <CodeBlock
+                  darkMode={dm}
+                  compact={true}
+                  label="Practical 3: Same Total with while loop"
+                  code={`sales = [1200, 1500, 900, 1800]
+index = 0
+total_sales = 0
+
+while index < len(sales):
+    total_sales += sales[index]
+    index += 1
+print("Total Sales:", total_sales)`}
+                  output={`Total Sales: 5400`}
+                />
+              </div>
+              <div className="lg:col-span-5 flex flex-col gap-3 min-h-0">
+                <MiniBarChart
+                  darkMode={dm}
+                  title="Accumulator Running Total (₹0 → ₹5,400)"
+                  prefix="₹"
+                  className="flex-1"
+                  data={[
+                    { label: "Start", value: 0, color: "#64748b" },
+                    { label: "+1200", value: 1200, color: "#38bdf8" },
+                    { label: "+1500", value: 2700, color: "#38bdf8" },
+                    { label: "+900", value: 3600, color: "#38bdf8" },
+                    { label: "+1800", value: 5400, color: "#34d399" }
+                  ]}
+                />
+                <div className={`px-3.5 py-2.5 rounded-lg border border-l-4 border-l-sky-500 text-xs shrink-0 ${c(dm)}`}>
+                  <strong>Accumulator:</strong> <code>total_sales</code> starts at <code>0</code> and stores the running sum. <code>len(sales)</code> returns <code>4</code>; <code>sales[index]</code> reads position <code>0..3</code>.
+                </div>
+              </div>
+            </div>
+          )
+        },
+        /* 13 */ {
+          title: "13. Sales Practicals 4–5 (break & continue)",
+          tag: "Section 7.5–7.6 • Conditional Sales Control",
+          heading: "Stop at Target (break) & Skip Low Sales (continue)",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+              <div className="lg:col-span-6 flex flex-col justify-between gap-3 min-h-0">
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="Practical 4: Stop when total >= 3000 (break)"
+                  code={`sales = [1200, 900, 1500, 800]
+total_sales = 0
+
+for amount in sales:
+    total_sales += amount
+    if total_sales >= 3000:
+        print("Target Reached")
+        break
+print("Processed Total:", total_sales)`}
+                  output={`Target Reached\nProcessed Total: 3600  (800 not processed)`}
+                />
+                <MiniBarChart
+                  darkMode={dm}
+                  title="Practical 4: 800 Never Processed"
+                  data={[
+                    { label: "1200", value: 1200, color: "#34d399" },
+                    { label: "900", value: 900, color: "#34d399" },
+                    { label: "1500*", value: 1500, color: "#fbbf24" },
+                    { label: "800 (stop)", value: 800, color: "#475569", dim: true }
+                  ]}
+                />
+              </div>
+              <div className="lg:col-span-6 flex flex-col justify-between gap-3 min-h-0">
+                <CodeBlock
+                  darkMode={dm}
+                  grow={true}
+                  label="Practical 5: Skip values < 500 (continue)"
+                  code={`sales = [1200, 300, 1500, 200, 900]
+total_sales = 0
+
+for amount in sales:
+    if amount < 500:
+        continue
+    print(amount)
+    total_sales += amount
+print("Subtotal:", total_sales)`}
+                  output={`1200  1500  900\nSubtotal: 3600  (300 & 200 skipped)`}
+                />
+                <MiniBarChart
+                  darkMode={dm}
+                  title="Practical 5: Subtotal of Values >= 500"
+                  refLine={500}
+                  refLabel="Min 500"
+                  data={[
+                    { label: "1200", value: 1200, color: "#34d399" },
+                    { label: "300", value: 300, color: "#f87171", dim: true },
+                    { label: "1500", value: 1500, color: "#34d399" },
+                    { label: "200", value: 200, color: "#f87171", dim: true },
+                    { label: "900", value: 900, color: "#34d399" }
+                  ]}
+                />
+              </div>
+            </div>
+          )
+        },
+        /* 14 */ {
+          title: "14. Interactive Sales Loop Visualizer",
+          tag: "Live Projector Tool • Step-by-Step Tracer",
+          heading: "Interactive Sales Loop Simulator (Total / break / continue)",
+          render: (dm) => <SalesLoopLab darkMode={dm} />
+        },
+        /* 15 */ {
+          title: "15. Differences & Common Mistakes",
+          tag: "Sections 8 & 9 • Key Distinctions & Debugging",
+          heading: "4 Important Differences & 5 Common Beginner Mistakes",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 h-full items-stretch">
+              <div className="flex flex-col gap-2 min-h-0">
+                <div className="text-xs font-mono font-bold text-sky-500 uppercase">4 Important Differences to Remember</div>
+                <table className="w-full border-collapse text-xs sm:text-sm flex-1">
+                  <thead>
+                    <tr><th className={`border p-2.5 text-left ${th(dm)}`}>Pair</th><th className={`border p-2.5 text-left ${th(dm)}`}>Key Distinction</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td className={`border p-2.5 font-mono font-bold ${td(dm)}`}>for vs while</td><td className={`border p-2.5 ${td(dm)}`}><code>for</code> iterates items; <code>while</code> repeats while condition is <code>True</code></td></tr>
+                    <tr><td className={`border p-2.5 font-mono font-bold ${td(dm)}`}>break vs continue</td><td className={`border p-2.5 ${td(dm)}`}><code>break</code> ends nearest loop; <code>continue</code> skips current pass only</td></tr>
+                    <tr><td className={`border p-2.5 font-mono font-bold ${td(dm)}`}>Iteration vs Loop</td><td className={`border p-2.5 ${td(dm)}`}>Loop = full structure; Iteration = one single execution</td></tr>
+                    <tr><td className={`border p-2.5 font-mono font-bold ${td(dm)}`}>Accumulator vs Counter</td><td className={`border p-2.5 ${td(dm)}`}>Accumulator keeps running sum; Counter tracks occurrences</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex flex-col gap-2 min-h-0">
+                <div className="text-xs font-mono font-bold text-rose-500 uppercase">5 Common Beginner Mistakes</div>
+                <table className="w-full border-collapse text-xs sm:text-sm flex-1">
+                  <thead>
+                    <tr><th className={`border p-2.5 text-left ${th(dm)}`}>Mistake</th><th className={`border p-2.5 text-left ${th(dm)}`}>Fix</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>1. Missing indentation</td><td className={`border p-2.5 ${td(dm)}`}>Indent loop body 4 spaces after <code>:</code></td></tr>
+                    <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>2. Forgot number += 1</td><td className={`border p-2.5 ${td(dm)}`}>Causes infinite loop — update variable</td></tr>
+                    <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>3. range(1, 5) for 1–5</td><td className={`border p-2.5 ${td(dm)}`}>Stop excluded (prints 1–4) → use <code>range(1, 6)</code></td></tr>
+                    <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>4. break outside loop</td><td className={`border p-2.5 ${td(dm)}`}>Place <code>break</code> inside <code>for</code> / <code>while</code></td></tr>
+                    <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>5. Code after continue</td><td className={`border p-2.5 ${td(dm)}`}>Skipped for that turn — put updates before</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )
+        },
+        /* 16 */ {
+          title: "16. Student Practice (7 Exercises)",
+          tag: "Section 10 • Independent Coding in Jupyter",
+          heading: "7 Student Practice Exercises",
+          render: (dm) => (
+            <div className="flex flex-col gap-3 h-full justify-between">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs sm:text-sm">
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}><strong className="text-sky-500 block mb-0.5">Ex 1: Print Numbers</strong>Print 1 to 10 using a <code>for</code> loop.</div>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}><strong className="text-sky-500 block mb-0.5">Ex 2: Even Numbers</strong>Display even numbers 2 to 20 with <code>range()</code>.</div>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}><strong className="text-emerald-500 block mb-0.5">Ex 3: Student Marks</strong>Store 5 marks in a list; print each with <code>for</code>.</div>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}><strong className="text-emerald-500 block mb-0.5">Ex 4: Total (for)</strong>Sum sales list using <code>for</code> (no <code>sum()</code>).</div>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-amber-500 ${c(dm)}`}><strong className="text-amber-500 block mb-0.5">Ex 5: Total (while)</strong>Sum the same sales list using <code>while</code>.</div>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-rose-500 ${c(dm)}`}><strong className="text-rose-500 block mb-0.5">Ex 6: Use break</strong>Stop looping when number reaches <code>5</code>.</div>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-purple-500 sm:col-span-2 ${c(dm)}`}><strong className="text-purple-400 block mb-0.5">Ex 7: Use continue</strong>Skip number <code>3</code> and print remaining numbers from 1 to 5.</div>
+              </div>
+              <div className="flex items-center gap-3 shrink-0">
+                <button onClick={() => setSolOpen(s => !s)} className="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs sm:text-sm">
+                  {solOpen ? "Hide Reference Solutions" : "Show All 7 Reference Solutions"}
+                </button>
+                {!solOpen && <span className="text-xs font-mono opacity-65">Let students write independently before revealing</span>}
+              </div>
+              {solOpen && (
+                <CodeBlock
+                  darkMode={dm}
+                  compact={true}
+                  label="day5_7_exercises_solutions.py"
+                  code={`# Ex 1 & Ex 2
+print("Ex1:", list(range(1, 11)))
+print("Ex2:", list(range(2, 21, 2)))
+
+# Ex 3, Ex 4 & Ex 5
+marks = [78, 85, 92, 64, 88]
+for m in marks: print(m, end=" ")
+sales = [1200, 1500, 900, 1800]
+tot_f = 0
+for a in sales: tot_f += a
+i, tot_w = 0, 0
+while i < len(sales): tot_w += sales[i]; i += 1
+print(f"\\nEx4: {tot_f} | Ex5: {tot_w}")
+
+# Ex 6 (break) & Ex 7 (continue)
+for n in range(1, 10):
+    if n == 5: break
+    print(n, end=" ")
+print("|", end=" ")
+for n in range(1, 6):
+    if n == 3: continue
+    print(n, end=" ")`}
+                  output={`Ex1: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] | Ex2: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20]\n78 85 92 64 88 | Ex4: 5400 | Ex5: 5400\n1 2 3 4 | 1 2 4 5`}
+                />
+              )}
+            </div>
+          )
+        },
+        /* 17 */ {
+          title: "17. Written Assessment (25 Marks)",
+          tag: "Student Assessment • Pen & Paper / Notebook",
+          heading: "Day 5 Written Assessment",
+          render: (dm) => <Day5WrittenAssessment darkMode={dm} />
+        },
+        /* 18 */ {
+          title: "18. Quick Revision & Teaching Flow",
+          tag: "Section 11 • Wrap-Up & Day 6 Preview",
+          heading: "Quick Revision Definitions & Recommended Teaching Order",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs flex-1">
+                {[
+                  ["Loop", "Repeats a block of code"],
+                  ["for loop", "Iterates items in an iterable"],
+                  ["while loop", "Repeats while condition is True"],
+                  ["Iteration", "One execution of loop body"],
+                  ["range()", "Generates integer sequence"],
+                  ["break", "Stops nearest enclosing loop"],
+                  ["continue", "Skips current iteration only"],
+                  ["Accumulator", "Stores running total / result"],
+                  ["Counter", "Tracks iteration / item count"],
+                  ["Infinite loop", "Never hits stopping condition"],
+                ].map(([term, def]) => (
+                  <div key={term} className={`p-3 rounded-xl border flex flex-col justify-center ${c(dm)}`}>
+                    <div className="font-mono font-bold text-sky-400 mb-0.5">{term}</div>
+                    <div className="opacity-85 leading-snug">{def}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 shrink-0 text-xs sm:text-sm">
+                <div className={`md:col-span-8 p-4 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}>
+                  <div className="font-mono font-bold text-sky-500 text-xs uppercase mb-1.5">Recommended Day 5 Teaching Order</div>
+                  <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11.5px]">
+                    {["1. Collections", "2. Intro to Loops", "3. for & range()", "4. while & Infinite", "5. break/continue", "6. Sales Lab", "7. 7 Exercises"].map((st, idx) => (
+                      <span key={st} className="flex items-center gap-1.5">
+                        <span className={`px-2 py-1 rounded border ${dm ? "bg-slate-900 border-slate-700" : "bg-white border-slate-300"}`}>{st}</span>
+                        {idx < 6 && <span className="text-sky-500 font-bold">&rarr;</span>}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className={`md:col-span-4 p-4 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <div className="font-mono font-bold text-emerald-500 text-xs uppercase mb-1">Next: Day 6</div>
+                  <p className="font-mono text-xs text-emerald-400">06_strings_and_text_cleaning.ipynb</p>
+                  <p className="opacity-80 text-xs mt-1">Strings, indexing, slicing &amp; text cleaning methods.</p>
+                </div>
+              </div>
+            </div>
+          )
+        }
+      ];
+
+      return <DeckShell slides={slides} brandLabel="DAY 5 • COLLECTIONS & LOOPS" footerText="Data Analytics Using Python & Power BI • Day 5" />;
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<Day5App />);
+  </script>
+</body>
+</html>
