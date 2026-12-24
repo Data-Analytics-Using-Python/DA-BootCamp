@@ -25,3 +25,11 @@
 
 ## Git Workflow Rule
 - After every code or notebook update, always include ready-to-run `git add .`, `git commit -m "..."`, and `git push` commands at the end of the response.
+
+## Student Practical Task Template
+Whenever asked to provide a practical task for students, always follow this exact format:
+- Provide everything inside a **single Python code block** (comments + `# Write your code below` placeholders).
+- Start with a clear **PROBLEM STATEMENT** using a real-world scenario (such as College Student Management, Restaurant Orders, or Retail Sales).
+- Organize into **6 sections** (2 sections per topic/data type, covering both core usage and methods).
+- Do **not** pre-fill any variables, lists, tuples, sets, dictionaries, or solution code, so students create all variables and data structures themselves.
+- Keep zero em dashes or en dashes.
