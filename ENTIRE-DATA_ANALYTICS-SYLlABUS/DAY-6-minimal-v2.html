@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 6: Strings, Indexing, Slicing & Methods — Minimal Deck</title>
+  <!-- Modern Stack via CDN: Tailwind CSS, React 18.3.1, Babel 7.29.9, D3.js 7.9.2 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'],
+            mono: ['Consolas', 'JetBrains Mono', 'Courier New', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.9/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.2/d3.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    .code-pre { font-family: Consolas, 'Courier New', monospace; tab-size: 4; line-height: 1.5; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    function computeSlice(str, startStr, stopStr, stepStr) {
+      const len = str.length;
+      const step = stepStr === "" ? 1 : parseInt(stepStr, 10);
+      if (isNaN(step) || step === 0) return { error: "ValueError: slice step cannot be zero", indices: [], text: "" };
+      let start, stop;
+      if (startStr === "") start = step > 0 ? 0 : len - 1;
+      else {
+        start = parseInt(startStr, 10);
+        if (isNaN(start)) return { error: "Invalid start", indices: [], text: "" };
+        if (start < 0) start += len;
+        start = step > 0 ? Math.max(0, Math.min(start, len)) : Math.max(-1, Math.min(start, len - 1));
+      }
+      if (stopStr === "") stop = step > 0 ? len : -1;
+      else {
+        stop = parseInt(stopStr, 10);
+        if (isNaN(stop)) return { error: "Invalid stop", indices: [], text: "" };
+        if (stop < 0) stop += len;
+        stop = step > 0 ? Math.max(0, Math.min(stop, len)) : Math.max(-1, Math.min(stop, len - 1));
+      }
+      const indices = [];
+      if (step > 0) for (let i = start; i < stop; i += step) indices.push(i);
+      else for (let i = start; i > stop; i += step) indices.push(i);
+      return { error: null, indices, text: indices.map(i => str[i]).join("") };
+    }
+
+    function MiniBarChart({ data, title, suffix = "", className = "", darkMode }) {
+      const svgRef = useRef(null);
+      useEffect(() => {
+        if (!svgRef.current || !window.d3) return;
+        const svg = d3.select(svgRef.current);
+        svg.selectAll("*").remove();
+        const width = 480, height = 250;
+        const margin = { top: 24, right: 16, bottom: 34, left: 44 };
+        const iw = width - margin.left - margin.right;
+        const ih = height - margin.top - margin.bottom;
+        const g = svg.attr("viewBox", `0 0 ${width} ${height}`)
+          .attr("preserveAspectRatio", "xMidYMid meet")
+          .append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+        const x = d3.scaleBand().domain(data.map(d => d.label)).range([0, iw]).padding(0.34);
+        const y = d3.scaleLinear().domain([0, (d3.max(data, d => d.value) || 10) * 1.25]).range([ih, 0]);
+        const axisCol = darkMode ? "#94a3b8" : "#475569";
+        const gridCol = darkMode ? "#1e293b" : "#e2e8f0";
+        const valCol = darkMode ? "#f8fafc" : "#0f172a";
+
+        g.append("g").call(d3.axisLeft(y).ticks(4).tickSize(-iw).tickFormat("")).selectAll("line").attr("stroke", gridCol);
+        g.selectAll(".domain").remove();
+        g.append("g").attr("transform", `translate(0,${ih})`).call(d3.axisBottom(x)).selectAll("text").attr("fill", axisCol).style("font-size", "11.5px").style("font-weight", "600");
+        g.append("g").call(d3.axisLeft(y).ticks(4)).selectAll("text").attr("fill", axisCol).style("font-size", "11px");
+        g.selectAll("rect").data(data).enter().append("rect")
+          .attr("x", d => x(d.label)).attr("width", x.bandwidth())
+          .attr("y", d => y(d.value)).attr("height", d => ih - y(d.value))
+          .attr("rx", 5).attr("fill", d => d.color || "#38bdf8");
+        g.selectAll(".lbl").data(data).enter().append("text")
+          .attr("x", d => x(d.label) + x.bandwidth() / 2).attr("y", d => y(d.value) - 6)
+          .attr("text-anchor", "middle").attr("fill", valCol).style("font-size", "12px").style("font-weight", "700")
+          .text(d => `${d.value}${suffix}`);
+      }, [data, suffix, darkMode]);
+
+      return (
+        <div className={`rounded-xl border p-4 flex flex-col min-h-0 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"} ${className}`}>
+          {title && <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-1.5 shrink-0">{title}</div>}
+          <div className="flex-1 flex items-center justify-center min-h-0">
+            <svg ref={svgRef} className="w-full h-full max-h-[320px] block" />
+          </div>
+        </div>
+      );
+    }
+
+    function CodeBlock({ label, code, output, error, grow = false, darkMode }) {
+      const [copied, setCopied] = useState(false);
+      const copy = () => {
+        navigator.clipboard.writeText(code);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1200);
+      };
+      return (
+        <div className={`flex flex-col gap-2 min-h-0 ${grow ? "h-full" : ""}`}>
+          <div className={`rounded-xl border border-slate-800 overflow-hidden bg-slate-950 flex flex-col ${grow ? "flex-1" : ""}`}>
+            <div className="flex items-center justify-between px-3.5 py-1.5 bg-slate-900/90 border-b border-slate-800 text-[11px] font-mono text-slate-400 shrink-0">
+              <span>{label || "python"}</span>
+              <button onClick={copy} className="px-2 py-0.5 rounded bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-sky-400 font-semibold">
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <pre className={`code-pre p-3.5 text-xs sm:text-[13.5px] text-slate-100 overflow-x-auto m-0 ${grow ? "flex-1 flex flex-col justify-center" : ""}`}>{code}</pre>
+          </div>
+          {output && (
+            <div className={`rounded-xl border px-3.5 py-2 font-mono text-xs whitespace-pre-wrap shrink-0 ${
+              darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900"
+            }`}>
+              <span className="font-bold opacity-75">OUT: </span>{output}
+            </div>
+          )}
+          {error && (
+            <div className={`rounded-xl border px-3.5 py-2 font-mono text-xs whitespace-pre-wrap shrink-0 ${
+              darkMode ? "border-rose-900/70 bg-rose-950/30 text-rose-300" : "border-rose-300 bg-rose-50 text-rose-900"
+            }`}>
+              <span className="font-bold opacity-75">ERR: </span>{error}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function IndexRulerSVG({ darkMode }) {
+      const chars = ["P", "Y", "T", "H", "O", "N"];
+      const txt = darkMode ? "#f8fafc" : "#0f172a";
+      const box = darkMode ? "#0c4a6e" : "#e0f2fe";
+      return (
+        <div className={`rounded-xl border p-4 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"}`}>
+          <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-2">
+            Positive &amp; Negative Indexing: s = "PYTHON"
+          </div>
+          <svg viewBox="0 0 720 148" className="w-full block" style={{ maxHeight: "155px" }}>
+            <text x="18" y="30" fill="#34d399" fontSize="13.5" fontWeight="700" fontFamily="Consolas, monospace">Positive:</text>
+            <text x="18" y="82" fill={txt} fontSize="13.5" fontWeight="700" fontFamily="Consolas, monospace">String:</text>
+            <text x="18" y="132" fill="#fbbf24" fontSize="13.5" fontWeight="700" fontFamily="Consolas, monospace">Negative:</text>
+            {chars.map((ch, i) => {
+              const x = 128 + i * 96;
+              return (
+                <g key={i}>
+                  <text x={x + 40} y="30" textAnchor="middle" fill="#34d399" fontSize="16" fontWeight="700" fontFamily="Consolas, monospace">{i}</text>
+                  <rect x={x} y="46" width="80" height="54" rx="8" fill={box} stroke="#38bdf8" strokeWidth="2" />
+                  <text x={x + 40} y="82" textAnchor="middle" fill={txt} fontSize="26" fontWeight="800" fontFamily="Consolas, monospace">{ch}</text>
+                  <text x={x + 40} y="132" textAnchor="middle" fill="#fbbf24" fontSize="16" fontWeight="700" fontFamily="Consolas, monospace">{i - 6}</text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      );
+    }
+
+    function SlicePlayground({ darkMode }) {
+      const presets = [
+        { label: "PYTHON", s: "PYTHON", a: "0", b: "4", c: "" },
+        { label: "DATA ANALYTICS", s: "DATA ANALYTICS", a: "0", b: "4", c: "" },
+        { label: "Reverse [::-1]", s: "DATA ANALYTICS", a: "", b: "", c: "-1" },
+        { label: "TXN-2026-08", s: "TXN-2026-08", a: "4", b: "8", c: "" },
+      ];
+      const [text, setText] = useState("DATA ANALYTICS");
+      const [startStr, setStartStr] = useState("0");
+      const [stopStr, setStopStr] = useState("4");
+      const [stepStr, setStepStr] = useState("");
+      const res = computeSlice(text, startStr, stopStr, stepStr);
+      const hitSet = new Set(res.indices);
+      const expr = `s[${startStr}:${stopStr}${stepStr !== "" ? ":" + stepStr : ""}]`;
+      const inp = darkMode ? "bg-slate-950 border-slate-800 text-slate-100" : "bg-white border-slate-300 text-slate-900";
+      const box = darkMode ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+
+      return (
+        <div className="flex flex-col gap-3.5 h-full justify-between">
+          <div className={`rounded-xl border p-3.5 flex flex-col gap-2.5 text-xs font-mono ${box}`}>
+            <div className="flex flex-wrap gap-1.5">
+              {presets.map(p => (
+                <button key={p.label} onClick={() => { setText(p.s); setStartStr(p.a); setStopStr(p.b); setStepStr(p.c); }}
+                  className={`px-2.5 py-1 rounded border ${text === p.s && startStr === p.a && stopStr === p.b && stepStr === p.c ? "bg-sky-500 text-slate-950 border-sky-500 font-bold" : inp}`}>
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 items-end">
+              <div className="col-span-2 sm:col-span-3">
+                <label className="opacity-70 block mb-1">String s</label>
+                <input value={text} maxLength={20} onChange={e => setText(e.target.value)} className={`w-full px-2.5 py-1.5 rounded border ${inp}`} />
+              </div>
+              <div><label className="opacity-70 block mb-1">start</label><input value={startStr} placeholder="0" onChange={e => setStartStr(e.target.value)} className={`w-full px-2 py-1.5 rounded border ${inp}`} /></div>
+              <div><label className="opacity-70 block mb-1">stop</label><input value={stopStr} placeholder="end" onChange={e => setStopStr(e.target.value)} className={`w-full px-2 py-1.5 rounded border ${inp}`} /></div>
+              <div><label className="opacity-70 block mb-1">step</label><input value={stepStr} placeholder="1" onChange={e => setStepStr(e.target.value)} className={`w-full px-2 py-1.5 rounded border ${inp}`} /></div>
+            </div>
+          </div>
+
+          <div className={`rounded-xl border p-4 overflow-x-auto ${box}`}>
+            <div className="flex gap-1.5 min-w-fit">
+              {text.split("").map((ch, i) => {
+                const on = hitSet.has(i);
+                return (
+                  <div key={i} className={`flex flex-col items-center px-2 py-1.5 min-w-[40px] rounded-lg border font-mono ${
+                    on ? "bg-emerald-500/20 border-emerald-500 text-emerald-300" : darkMode ? "bg-slate-900 border-slate-800 text-slate-400" : "bg-white border-slate-300 text-slate-500"
+                  }`}>
+                    <span className="text-[10px] text-emerald-400 font-bold">{i}</span>
+                    <span className={`text-base font-extrabold my-0.5 ${on ? (darkMode ? "text-white" : "text-emerald-900") : ""}`}>{ch === " " ? "·" : ch}</span>
+                    <span className="text-[10px] text-amber-400 font-bold">{i - text.length}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className={`rounded-xl border p-4 font-mono text-sm flex flex-wrap items-center justify-between gap-2 ${
+            res.error
+              ? (darkMode ? "border-rose-900/70 bg-rose-950/30 text-rose-300" : "border-rose-300 bg-rose-50 text-rose-900")
+              : (darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900")
+          }`}>
+            <span>Expression: <strong className="text-sky-400">{expr}</strong></span>
+            <span>{res.error ? res.error : <>Result: <strong>"{res.text}"</strong> (len = {res.text.length})</>}</span>
+          </div>
+        </div>
+      );
+    }
+
+    function TextCleanerLab({ darkMode }) {
+      const samples = ["  north region ", "SOUTH REGION", "east   region", "  west ", "north_region", "  txn-501 "];
+      const [raw, setRaw] = useState("  north_region ");
+      const [doStrip, setDoStrip] = useState(true);
+      const [doUnderscore, setDoUnderscore] = useState(true);
+      const [caseMode, setCaseMode] = useState("title");
+
+      let out = raw;
+      const steps = [];
+      if (doStrip) { out = out.trim(); steps.push("s = s.strip()"); }
+      if (doUnderscore) { out = out.replace(/_/g, " ").replace(/\s+/g, " "); steps.push('s = s.replace("_", " ").replace("   ", " ")'); }
+      if (caseMode === "title") { out = out.toLowerCase().replace(/\b\w/g, ch => ch.toUpperCase()); steps.push("s = s.title()"); }
+      else if (caseMode === "upper") { out = out.toUpperCase(); steps.push("s = s.upper()"); }
+      else if (caseMode === "lower") { out = out.toLowerCase(); steps.push("s = s.lower()"); }
+
+      const inp = darkMode ? "bg-slate-950 border-slate-800 text-slate-100" : "bg-white border-slate-300 text-slate-900";
+      const box = darkMode ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+      const tog = (on) => on ? "bg-emerald-500/20 border-emerald-500 text-emerald-400 font-bold" : inp;
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+          <div className="flex flex-col gap-3 justify-between">
+            <div className={`rounded-xl border p-3.5 flex flex-col gap-2.5 text-xs font-mono ${box}`}>
+              <div className="flex flex-wrap gap-1.5">
+                {samples.map(val => (
+                  <button key={val} onClick={() => { setRaw(val); setCaseMode(val.includes("txn") ? "upper" : "title"); }}
+                    className={`px-2 py-1 rounded border text-[11px] ${raw === val ? "bg-sky-500 text-slate-950 border-sky-500 font-bold" : inp}`}>
+                    {JSON.stringify(val)}
+                  </button>
+                ))}
+              </div>
+              <input value={raw} onChange={e => setRaw(e.target.value)} className={`w-full px-3 py-1.5 rounded border text-sm ${inp}`} />
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => setDoStrip(v => !v)} className={`px-2.5 py-1 rounded border ${tog(doStrip)}`}>.strip()</button>
+                <button onClick={() => setDoUnderscore(v => !v)} className={`px-2.5 py-1 rounded border ${tog(doUnderscore)}`}>Fix _ &amp; spaces</button>
+                <select value={caseMode} onChange={e => setCaseMode(e.target.value)} className={`px-2.5 py-1 rounded border ${inp}`}>
+                  <option value="title">.title()</option>
+                  <option value="upper">.upper()</option>
+                  <option value="lower">.lower()</option>
+                  <option value="none">No case change</option>
+                </select>
+              </div>
+            </div>
+            <CodeBlock darkMode={darkMode} grow={true} label="clean_field.py" code={`s = ${JSON.stringify(raw)}\n${steps.join("\n")}\nprint(s)`} />
+          </div>
+          <div className={`rounded-xl border p-5 flex flex-col justify-center gap-4 font-mono ${box}`}>
+            <div>
+              <div className="text-[11px] uppercase text-rose-400 font-bold mb-1">Before (Raw Text Field)</div>
+              <div className={`p-3.5 rounded-lg border text-lg ${darkMode ? "bg-rose-950/25 border-rose-900/60 text-rose-200" : "bg-rose-50 border-rose-300 text-rose-900"}`}>{JSON.stringify(raw)}</div>
+            </div>
+            <div className="text-center text-sky-500 font-bold">&darr;</div>
+            <div>
+              <div className="text-[11px] uppercase text-emerald-400 font-bold mb-1">After (Standardized Field)</div>
+              <div className={`p-3.5 rounded-lg border text-lg font-bold ${darkMode ? "bg-emerald-950/30 border-emerald-800/80 text-emerald-300" : "bg-emerald-50 border-emerald-400 text-emerald-900"}`}>{JSON.stringify(out)}</div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function WrittenAssessment({ darkMode }) {
+      const [showKey, setShowKey] = useState(false);
+      const box = darkMode ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+      return (
+        <div className="flex flex-col gap-3 h-full justify-between text-sm">
+          <div className="flex items-center justify-between gap-2 shrink-0">
+            <span className="font-mono text-xs opacity-75">Write answers in your notebook &bull; Time: 25 mins &bull; Total: 25 Marks</span>
+            <button onClick={() => setShowKey(s => !s)} className="px-3.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs">
+              {showKey ? "Hide Answer Key" : "Show Answer Key"}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 items-stretch min-h-0">
+            <div className={`p-4 rounded-xl border flex flex-col ${box}`}>
+              <div className="font-mono font-bold text-sky-500 text-xs uppercase mb-2">Part A — Predict Output (10 Marks)</div>
+              <pre className="code-pre bg-slate-950 text-slate-200 p-3.5 rounded-lg border border-slate-800 text-xs sm:text-[13px] flex-1 flex flex-col justify-center">{`1. print("DATA"[1] + "DATA"[-1])
+
+2. print("ANALYTICS"[0:5])
+
+3. print("report"[::-1])
+
+4. print("  east_zone ".strip().replace("_", " ").title())
+
+5. print("status".find("x"), "|", "status".count("s"))`}</pre>
+            </div>
+            <div className="flex flex-col gap-3.5 justify-between">
+              <div className={`p-4 rounded-xl border flex-1 flex flex-col justify-center ${box}`}>
+                <div className="font-mono font-bold text-amber-500 text-xs uppercase mb-2">Part B — Fix 3 Bugs (6 Marks)</div>
+                <pre className="code-pre bg-slate-950 text-rose-300 p-3.5 rounded-lg border border-slate-800 text-xs sm:text-[13px]">{`1. s = "Python"; s[0] = "J"
+2. field = "  north "
+   field.strip()
+   print(field)
+3. print(" ".join([10, 20]))`}</pre>
+              </div>
+              <div className={`p-4 rounded-xl border flex-1 flex flex-col justify-center ${box}`}>
+                <div className="font-mono font-bold text-emerald-500 text-xs uppercase mb-2">Part C — Write Code (9 Marks)</div>
+                <p className="opacity-90 leading-relaxed text-sm">
+                  Given <code>raw = "  txn-501:east_region "</code>: strip spaces, convert to uppercase, slice out the ID (<code>TXN-501</code>) and region (<code>EAST_REGION</code>), and verify <code>startswith("TXN-")</code>.
+                </p>
+              </div>
+            </div>
+          </div>
+          {showKey && (
+            <div className={`p-3 rounded-xl border font-mono text-xs whitespace-pre-wrap shrink-0 ${darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900"}`}>
+              <strong>Key:</strong> A: 1) AA | 2) ANALY | 3) troper | 4) 'East Zone' | 5) -1 | 2
+              {"\n"}B: 1) s = "J" + s[1:] | 2) field = field.strip() | 3) " ".join(["10", "20"])
+              {"\n"}C: TXN-501 | EAST_REGION | TXN: True
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function DeckShell({ slides, brandLabel, footerText }) {
+      const [current, setCurrent] = useState(0);
+      const [darkMode, setDarkMode] = useState(true);
+      const [editMode, setEditMode] = useState(false);
+
+      useEffect(() => {
+        document.documentElement.classList.toggle("dark", darkMode);
+        document.body.className = darkMode ? "bg-slate-950 text-slate-100" : "bg-slate-100 text-slate-900";
+      }, [darkMode]);
+
+      useEffect(() => {
+        const onKey = (e) => {
+          if (editMode || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+          if (e.key === 'ArrowRight' || e.key === 'PageDown') setCurrent(c => Math.min(c + 1, slides.length - 1));
+          if (e.key === 'ArrowLeft' || e.key === 'PageUp') setCurrent(c => Math.max(c - 1, 0));
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+      }, [editMode, slides.length]);
+
+      const fullScreen = () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+        else document.exitFullscreen();
+      };
+
+      const slide = slides[current];
+      const pct = ((current + 1) / slides.length) * 100;
+      const btnBase = darkMode ? "bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-800" : "bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300";
+
+      return (
+        <div className="h-screen flex flex-col">
+          <header className={`flex flex-wrap items-center justify-between gap-2 px-5 py-2 border-b text-xs shrink-0 ${darkMode ? "bg-slate-950 border-slate-800" : "bg-white border-slate-200"}`}>
+            <span className="font-mono font-bold text-sky-500 tracking-wide text-sm">{brandLabel}</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select value={current} onChange={e => setCurrent(Number(e.target.value))} className={`px-2.5 py-1 rounded border text-xs font-medium ${btnBase}`}>
+                {slides.map((s, i) => <option key={i} value={i}>{s.title}</option>)}
+              </select>
+              <span className="font-mono opacity-60 px-1.5">{current + 1}/{slides.length}</span>
+              <button onClick={() => setCurrent(c => Math.max(0, c - 1))} disabled={current === 0} className={`px-2.5 py-1 rounded border disabled:opacity-30 ${btnBase}`}>&#8592;</button>
+              <button onClick={() => setCurrent(c => Math.min(slides.length - 1, c + 1))} disabled={current === slides.length - 1} className="px-2.5 py-1 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold disabled:opacity-30">&#8594;</button>
+              <button onClick={() => setDarkMode(d => !d)} className={`px-2.5 py-1 rounded border ${btnBase}`}>{darkMode ? "Light" : "Dark"}</button>
+              <button onClick={() => setEditMode(m => !m)} className={`px-2.5 py-1 rounded border ${editMode ? "bg-amber-400 text-slate-950 border-amber-400 font-bold" : btnBase}`}>{editMode ? "Edit ON" : "Edit"}</button>
+              <button onClick={fullScreen} className={`px-2.5 py-1 rounded border ${btnBase}`}>F11</button>
+            </div>
+          </header>
+
+          <div className={`w-full h-1 shrink-0 ${darkMode ? "bg-slate-800" : "bg-slate-200"}`}>
+            <div className="h-full bg-sky-500" style={{ width: `${pct}%` }} />
+          </div>
+
+          <main className="flex-1 min-h-0 flex p-3 sm:p-4 overflow-hidden">
+            <div contentEditable={editMode} suppressContentEditableWarning={true}
+              className={`w-full max-w-[1600px] mx-auto h-full rounded-xl border px-6 sm:px-9 py-4 flex flex-col overflow-hidden ${darkMode ? "bg-slate-900/90 border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
+              <div className={`shrink-0 pb-2.5 mb-3.5 border-b ${darkMode ? "border-slate-800/80" : "border-slate-200"}`}>
+                <div className="text-[11px] font-mono uppercase tracking-widest text-sky-500 font-semibold mb-0.5">{slide.tag}</div>
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight">{slide.heading}</h2>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col">
+                <div className="flex-1 flex flex-col justify-center min-h-fit">
+                  {slide.render(darkMode)}
+                </div>
+              </div>
+              <footer className={`shrink-0 flex justify-between items-center text-[11px] font-mono opacity-60 border-t pt-2 mt-3 ${darkMode ? "border-slate-800" : "border-slate-200"}`}>
+                <span>{footerText}</span>
+                <span>Slide {current + 1} of {slides.length}</span>
+              </footer>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    function Day6App() {
+      const [solOpen, setSolOpen] = useState(false);
+      const c = (dm) => dm ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+      const th = (dm) => dm ? "bg-slate-800 text-sky-400 border-slate-700" : "bg-slate-100 text-sky-800 border-slate-300";
+      const td = (dm) => dm ? "border-slate-800" : "border-slate-200";
+
+      const slides = [
+        {
+          title: "01. Overview & 3-Hour Plan",
+          tag: "Day 6 • 06_strings_and_text_cleaning.ipynb • 3 Hours",
+          heading: "Strings, Indexing, Slicing & String Methods",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+              <div className="lg:col-span-7 flex flex-col justify-between gap-3">
+                <div className="grid grid-cols-2 gap-3 flex-1">
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 flex flex-col justify-center ${c(dm)}`}><strong className="text-sky-500">1. Strings &amp; Immutability</strong><p className="text-xs opacity-80 mt-0.5">Quotes, len(), +, *, in, TypeError</p></div>
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 flex flex-col justify-center ${c(dm)}`}><strong className="text-emerald-500">2. Indexing &amp; Slicing</strong><p className="text-xs opacity-80 mt-0.5">Positive/negative &amp; [start:stop:step]</p></div>
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 flex flex-col justify-center ${c(dm)}`}><strong className="text-amber-500">3. 22 String Methods</strong><p className="text-xs opacity-80 mt-0.5">Case, Trim, Split/Join, Search, Check</p></div>
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-rose-500 flex flex-col justify-center ${c(dm)}`}><strong className="text-rose-500">4. Text Cleaning Lab</strong><p className="text-xs opacity-80 mt-0.5">Standardize business text fields</p></div>
+                </div>
+                <div className={`px-4 py-2.5 rounded-lg border font-mono text-xs ${c(dm)}`}>
+                  <strong>Syllabus Lab:</strong> Clean and standardize text fields &bull; <strong>Flow:</strong> Theory (02–09) &rarr; Practicals (10–14)
+                </div>
+              </div>
+              <MiniBarChart darkMode={dm} title="3-Hour Split (Mins)" suffix="m" className="lg:col-span-5"
+                data={[{ label: "Theory", value: 60, color: "#38bdf8" }, { label: "Live Code", value: 100, color: "#34d399" }, { label: "Practice", value: 20, color: "#fbbf24" }]} />
+            </div>
+          )
+        },
+        {
+          title: "02. Strings & Immutability",
+          tag: "Theory 1 of 8",
+          heading: "String Basics, Operations & Immutability",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="string_basics.py"
+                code={`s1 = 'Python'
+s2 = "Data Analytics"
+print(s1, len(s1), type(s1))
+print(s1 + " " + s2)
+print("Go! " * 2)
+print("'Py' in s1:", "Py" in s1)`}
+                output={`Python 6 <class 'str'>\nPython Data Analytics\nGo! Go! \n'Py' in s1: True`} />
+              <div className="flex flex-col gap-3 justify-between">
+                <CodeBlock darkMode={dm} grow={true} label="immutability.py"
+                  code={`s = "Python"
+# s[0] = "J"  --> TypeError (immutable!)
+
+new_s = "J" + s[1:]
+print(s, "->", new_s)`}
+                  output={`Python -> Jython`}
+                  error={`TypeError: 'str' object does not support item assignment`} />
+                <div className={`p-3 rounded-xl border border-l-4 border-l-sky-500 text-xs ${c(dm)}`}>
+                  <strong>Rule:</strong> Methods never modify a string in place. Always save the result: <code>s = s.strip()</code>.
+                </div>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "03. Indexing & Slicing",
+          tag: "Theory 2 of 8",
+          heading: "Positive/Negative Indexing & s[start:stop:step]",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <IndexRulerSVG darkMode={dm} />
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 flex-1 items-stretch min-h-0">
+                <CodeBlock darkMode={dm} grow={true} label="indexing.py"
+                  code={`s = "PYTHON"
+print(s[0], s[2], s[5])     # positive
+print(s[-1], s[-6])         # negative`}
+                  output={`P T N\nN P`} />
+                <CodeBlock darkMode={dm} grow={true} label="slicing.py"
+                  code={`s = "DATA ANALYTICS"
+print(s[0:4], "|", s[5:])   # stop excluded
+print(s[::2], "|", s[::-1]) # step 2 & reverse
+word = "level"
+print("Palindrome:", word == word[::-1])`}
+                  output={`DATA | ANALYTICS\nDT NLTC | SCITYLANA ATAD\nPalindrome: True`} />
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "04. Interactive Slice Playground",
+          tag: "Theory 3 of 8 • Live Demo",
+          heading: "Interactive String Index & Slice Playground",
+          render: (dm) => <SlicePlayground darkMode={dm} />
+        },
+        {
+          title: "05. Methods 1: Case Conversion (5)",
+          tag: "Theory 4 of 8",
+          heading: "upper(), lower(), title(), capitalize(), swapcase()",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="case_methods.py"
+                code={`m = "data ANALYTICS"
+print(m.upper())       # all uppercase
+print(m.lower())       # all lowercase
+print(m.title())       # every word capitalized
+print(m.capitalize())  # first char only
+print(m.swapcase())    # flip case`}
+                output={`DATA ANALYTICS\ndata analytics\nData Analytics\nData analytics\nDATA analytics`} />
+              <table className="w-full border-collapse text-xs sm:text-sm self-center">
+                <thead><tr><th className={`border p-2.5 text-left ${th(dm)}`}>Method</th><th className={`border p-2.5 text-left ${th(dm)}`}>Use Case</th></tr></thead>
+                <tbody>
+                  <tr><td className={`border p-2.5 font-mono text-sky-400 ${td(dm)}`}>upper()</td><td className={`border p-2.5 ${td(dm)}`}>IDs &amp; codes (<code>TXN-501</code>)</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-sky-400 ${td(dm)}`}>lower()</td><td className={`border p-2.5 ${td(dm)}`}>Case-free matching &amp; emails</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-sky-400 ${td(dm)}`}>title()</td><td className={`border p-2.5 ${td(dm)}`}>Regions, names, categories</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-sky-400 ${td(dm)}`}>capitalize()</td><td className={`border p-2.5 ${td(dm)}`}>Notes &amp; labels</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-sky-400 ${td(dm)}`}>swapcase()</td><td className={`border p-2.5 ${td(dm)}`}>Flip upper &harr; lower</td></tr>
+                </tbody>
+              </table>
+            </div>
+          )
+        },
+        {
+          title: "06. Methods 2: Trim & Replace (4)",
+          tag: "Theory 5 of 8",
+          heading: "strip(), lstrip(), rstrip(), replace(old, new)",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="trim_replace.py"
+                code={`raw = "  region_north  "
+print(repr(raw.strip()))    # both ends
+print(repr(raw.lstrip()))   # left only
+print(repr(raw.rstrip()))   # right only
+
+clean = raw.strip().replace("_", " ").title()
+print(clean)`}
+                output={`'region_north'\n'region_north  '\n'  region_north'\nRegion North`} />
+              <table className="w-full border-collapse text-xs sm:text-sm self-center">
+                <thead><tr><th className={`border p-2.5 text-left ${th(dm)}`}>Method</th><th className={`border p-2.5 text-left ${th(dm)}`}>Action</th></tr></thead>
+                <tbody>
+                  <tr><td className={`border p-2.5 font-mono text-emerald-400 ${td(dm)}`}>strip()</td><td className={`border p-2.5 ${td(dm)}`}>Trim spaces from both ends</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-emerald-400 ${td(dm)}`}>lstrip()</td><td className={`border p-2.5 ${td(dm)}`}>Trim left spaces only</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-emerald-400 ${td(dm)}`}>rstrip()</td><td className={`border p-2.5 ${td(dm)}`}>Trim right spaces only</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-emerald-400 ${td(dm)}`}>replace(old, new)</td><td className={`border p-2.5 ${td(dm)}`}>Swap substring (all matches)</td></tr>
+                </tbody>
+              </table>
+            </div>
+          )
+        },
+        {
+          title: "07. Methods 3: Split & Join (2)",
+          tag: "Theory 6 of 8",
+          heading: "split() and join(): Converting str ↔ list",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="split_join.py"
+                code={`rec = "REC-104,North,Sales,4500"
+parts = rec.split(",")        # str -> list
+print(parts)
+
+joined = " | ".join(parts)    # list -> str
+print(joined)
+
+# Trap: " ".join([10, 20]) -> TypeError!`}
+                output={`['REC-104', 'North', 'Sales', '4500']\nREC-104 | North | Sales | 4500`} />
+              <div className="flex flex-col gap-3 justify-center text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}><strong className="text-sky-500">str.split(sep)</strong><p className="text-xs opacity-85 mt-1">Splits a record string into a list of values by delimiter.</p></div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}><strong className="text-emerald-500">sep.join(list)</strong><p className="text-xs opacity-85 mt-1">Joins a list of <strong>strings</strong> back into one formatted string.</p></div>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "08. Methods 4: Search & Count (5)",
+          tag: "Theory 7 of 8",
+          heading: "find(), index(), count(), startswith(), endswith()",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="search_count.py"
+                code={`code = "TXN-2026-08"
+print("find('-'):", code.find("-"))
+print("find('X'):", code.find("X"))       # -1 (safe)
+print("count('-'):", code.count("-"))
+print("startswith:", code.startswith("TXN-"))
+print("endswith:",   code.endswith("08"))`}
+                output={`find('-'): 3\nfind('X'): -1\ncount('-'): 2\nstartswith: True\nendswith: True`} />
+              <table className="w-full border-collapse text-xs sm:text-sm self-center">
+                <thead><tr><th className={`border p-2.5 text-left ${th(dm)}`}>Method</th><th className={`border p-2.5 text-left ${th(dm)}`}>If Missing</th></tr></thead>
+                <tbody>
+                  <tr><td className={`border p-2.5 font-mono text-purple-400 ${td(dm)}`}>find(sub)</td><td className={`border p-2.5 ${td(dm)}`}>Returns <code>-1</code> (safe)</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-purple-400 ${td(dm)}`}>index(sub)</td><td className={`border p-2.5 ${td(dm)}`}>Raises <code>ValueError</code></td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-purple-400 ${td(dm)}`}>count(sub)</td><td className={`border p-2.5 ${td(dm)}`}>Returns <code>0</code></td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-purple-400 ${td(dm)}`}>startswith / endswith</td><td className={`border p-2.5 ${td(dm)}`}>Returns <code>False</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+          )
+        },
+        {
+          title: "09. Methods 5: Validation (6)",
+          tag: "Theory 8 of 8",
+          heading: "isalpha, isdigit, isalnum, islower, isupper, istitle",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="validation.py"
+                code={`print("Python".isalpha())       # letters only
+print("2026".isdigit())         # digits only
+print("REC104".isalnum())       # letters + digits
+print("sales".islower())        # lowercase
+print("KPI".isupper())          # uppercase
+print("East Region".istitle())  # title case`}
+                output={`True True True True True True`} />
+              <div className="flex flex-col gap-3 justify-center text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 ${c(dm)}`}>
+                  <strong className="text-amber-500">Space Trap</strong>
+                  <p className="text-xs opacity-85 mt-1">Spaces make <code>isalpha()</code> and <code>isalnum()</code> return <code>False</code>. Strip spaces before checking multi-word fields.</p>
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}>
+                  <strong className="text-sky-500">Total Covered: 22 Methods</strong>
+                  <p className="text-xs opacity-85 mt-1">Case (5) + Trim/Replace (4) + Split/Join (2) + Search/Count (5) + Validation (6) = 22.</p>
+                </div>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "10. Practical 1: Program 6.1 (PDF)",
+          tag: "Practical 1 of 4",
+          heading: "Slicing, Palindrome Check & Vowel Counter",
+          render: (dm) => (
+            <CodeBlock darkMode={dm} grow={true} label="program_6_1.py (Notes PDF)"
+              code={`s = "PYTHON PROGRAMMING"
+print(s[0:6])          # PYTHON
+print(s[::-1])         # Reverse string
+
+word = "madam"
+print("Is Palindrome:", word == word[::-1])
+
+text = "Hello Python"
+vowels = 0
+for ch in text.lower():
+    if ch in "aeiou":
+        vowels += 1
+print("Vowel count:", vowels)`}
+              output={`PYTHON\nGNIMMARGORP NOHTYP\nIs Palindrome: True\nVowel count: 3`} />
+          )
+        },
+        {
+          title: "11. Practical 2: Clean Text Fields",
+          tag: "Practical 2 of 4 • Official Syllabus Lab",
+          heading: "Clean and Standardize Business Text Fields",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="clean_regions.py"
+                code={`raw_fields = [
+    "  north region ",
+    "SOUTH REGION",
+    "east   region",
+    "  west ",
+    "north_region"
+]
+
+cleaned = []
+for field in raw_fields:
+    std = field.strip().replace("_", " ").replace("   ", " ").title()
+    cleaned.append(std)
+
+print(cleaned)`}
+                output={`['North Region', 'South Region', 'East Region', 'West', 'North Region']`} />
+              <MiniBarChart darkMode={dm} title="Unique Values Before vs. After Cleaning"
+                data={[{ label: "Raw Text", value: 5, color: "#f87171" }, { label: "Clean Text", value: 4, color: "#34d399" }]} />
+            </div>
+          )
+        },
+        {
+          title: "12. Interactive Text Cleaner Lab",
+          tag: "Practical 3 of 4 • Live Demo",
+          heading: "Interactive Text Field Standardization Studio",
+          render: (dm) => <TextCleanerLab darkMode={dm} />
+        },
+        {
+          title: "13. Practice Lab (5 Tasks)",
+          tag: "Practical 4 of 4 • Jupyter Exercises",
+          heading: "Student Coding Exercises",
+          render: (dm) => (
+            <div className="flex flex-col gap-3 h-full justify-between">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs sm:text-sm">
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}><strong className="text-sky-500 block mb-0.5">1. Sentence Stats</strong>Count vowels, spaces, and words in <code>"Python makes data cleaning easy"</code>.</div>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}><strong className="text-emerald-500 block mb-0.5">2. Longest Word</strong>Use <code>.split()</code> and a loop to find the longest word in a sentence.</div>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-amber-500 ${c(dm)}`}><strong className="text-amber-500 block mb-0.5">3. Password Check</strong>Verify length <code>&gt;= 8</code> and <code>isalnum()</code> is <code>True</code>.</div>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-purple-500 ${c(dm)}`}><strong className="text-purple-400 block mb-0.5">4. Record Parser</strong>Split <code>"TXN-2026-08,East,4500"</code> and print ID, year, and region.</div>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-rose-500 md:col-span-2 ${c(dm)}`}><strong className="text-rose-500 block mb-0.5">5. Clean Field List</strong>Standardize <code>["  east_zone ", "WEST   ZONE", "south"]</code> using <code>.strip()</code>, <code>.replace()</code>, and <code>.title()</code>.</div>
+              </div>
+              <button onClick={() => setSolOpen(s => !s)} className="self-start px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs">
+                {solOpen ? "Hide Solution" : "Show Reference Solution (Tasks 4 & 5)"}
+              </button>
+              {solOpen && (
+                <CodeBlock darkMode={dm} label="solutions.py"
+                  code={`parts = "TXN-2026-08,East,4500".split(",")
+print("ID:", parts[0], "| Year:", parts[0][4:8], "| Region:", parts[1])
+
+raw = ["  east_zone ", "WEST   ZONE", "south"]
+print([x.strip().replace("_", " ").replace("   ", " ").title() for x in raw])`}
+                  output={`ID: TXN-2026-08 | Year: 2026 | Region: East\n['East Zone', 'West Zone', 'South']`} />
+              )}
+            </div>
+          )
+        },
+        {
+          title: "14. Written Assessment (25 Marks)",
+          tag: "Pen & Paper / Notebook",
+          heading: "Day 6 Written Assessment",
+          render: (dm) => <WrittenAssessment darkMode={dm} />
+        },
+        {
+          title: "15. Summary & Day 7 Preview",
+          tag: "Wrap-Up",
+          heading: "Key Takeaways & Next Session",
+          render: (dm) => (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 h-full items-stretch">
+              <div className={`p-6 rounded-xl border border-l-4 border-l-sky-500 flex flex-col justify-center ${c(dm)}`}>
+                <div className="font-mono font-bold text-sky-500 text-xs uppercase mb-2">DAY 6 CHECKLIST</div>
+                <ul className="list-disc pl-5 space-y-1.5 text-sm">
+                  <li>Strings are <strong>immutable</strong> — reassign after methods</li>
+                  <li>Index: <code>0..n-1</code> (left), <code>-1..-n</code> (right)</li>
+                  <li>Slice: <code>s[start:stop:step]</code> (stop excluded, <code>[::-1]</code> reverses)</li>
+                  <li>Clean order: <code>.strip()</code> &rarr; <code>.replace()</code> &rarr; case method</li>
+                </ul>
+              </div>
+              <div className={`p-6 rounded-xl border border-l-4 border-l-emerald-500 flex flex-col justify-center ${c(dm)}`}>
+                <div className="font-mono font-bold text-emerald-500 text-xs uppercase mb-2">NEXT: DAY 7</div>
+                <p className="font-mono text-sm text-emerald-400 mb-2">07_lists_and_tuples.ipynb</p>
+                <p className="text-sm opacity-90"><strong>Theory:</strong> Lists and tuples: operations, indexing and slicing.</p>
+                <p className="text-sm opacity-90 mt-1"><strong>Lab:</strong> Store, filter and summarize sample business records.</p>
+              </div>
+            </div>
+          )
+        }
+      ];
+
+      return <DeckShell slides={slides} brandLabel="DAY 6 • STRINGS" footerText="Data Analytics Using Python & Power BI • Day 6" />;
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<Day6App />);
+  </script>
+</body>
+</html>

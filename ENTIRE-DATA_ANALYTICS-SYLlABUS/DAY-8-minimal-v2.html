@@ -1,0 +1,1540 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 8: Dictionaries & Sets — Detailed Theory Deck</title>
+  <!-- Modern Stack via CDN: Tailwind Play CDN, React 18.3.1, Babel 7.29.9, D3.js 7.9.2 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'],
+            mono: ['Consolas', 'JetBrains Mono', 'Courier New', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.9/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.2/d3.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    .code-pre { font-family: Consolas, 'Courier New', monospace; tab-size: 4; line-height: 1.48; }
+    .mono-num { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    /* =========================================================================
+       RESPONSIVE D3.JS v7.9.2 BAR CHART
+       ========================================================================= */
+    function MiniBarChart({ data, title, prefix = "", suffix = "", className = "", darkMode }) {
+      const svgRef = useRef(null);
+      useEffect(() => {
+        if (!svgRef.current || !window.d3) return;
+        const svg = d3.select(svgRef.current);
+        svg.selectAll("*").remove();
+        const width = 500, height = 265;
+        const margin = { top: 26, right: 18, bottom: 38, left: 50 };
+        const iw = width - margin.left - margin.right;
+        const ih = height - margin.top - margin.bottom;
+
+        const g = svg.attr("viewBox", `0 0 ${width} ${height}`)
+          .attr("preserveAspectRatio", "xMidYMid meet")
+          .append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+        const maxVal = Math.max(d3.max(data, d => d.value) || 10, 5) * 1.24;
+        const x = d3.scaleBand().domain(data.map(d => d.label)).range([0, iw]).padding(0.32);
+        const y = d3.scaleLinear().domain([0, maxVal]).range([ih, 0]);
+        const axisCol = darkMode ? "#94a3b8" : "#475569";
+        const gridCol = darkMode ? "#1e293b" : "#e2e8f0";
+        const valCol = darkMode ? "#f8fafc" : "#0f172a";
+
+        g.append("g").call(d3.axisLeft(y).ticks(4).tickSize(-iw).tickFormat(""))
+          .selectAll("line").attr("stroke", gridCol);
+        g.selectAll(".domain").remove();
+
+        g.append("g").attr("transform", `translate(0,${ih})`).call(d3.axisBottom(x))
+          .selectAll("text").attr("fill", axisCol).style("font-size", "11px").style("font-weight", "600");
+        g.append("g").call(d3.axisLeft(y).ticks(4).tickFormat(v => v >= 1000 ? `${v / 1000}k` : v))
+          .selectAll("text").attr("fill", axisCol).style("font-size", "11px");
+
+        g.selectAll("rect.bar").data(data).enter().append("rect")
+          .attr("x", d => x(d.label)).attr("width", x.bandwidth())
+          .attr("y", d => y(d.value)).attr("height", d => ih - y(d.value))
+          .attr("rx", 5).attr("fill", d => d.color || "#38bdf8");
+
+        g.selectAll(".lbl").data(data).enter().append("text")
+          .attr("x", d => x(d.label) + x.bandwidth() / 2)
+          .attr("y", d => y(d.value) - 6).attr("text-anchor", "middle")
+          .attr("fill", valCol).style("font-size", "11.5px").style("font-weight", "700")
+          .text(d => `${prefix}${d.value >= 1000 ? d.value.toLocaleString("en-IN") : d.value}${suffix}`);
+      }, [data, prefix, suffix, darkMode]);
+
+      return (
+        <div className={`rounded-xl border p-4 flex flex-col min-h-0 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"} ${className}`}>
+          {title && <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-1.5 shrink-0">{title}</div>}
+          <div className="flex-1 flex items-center justify-center min-h-0">
+            <svg ref={svgRef} className="w-full h-full max-h-[340px] block" />
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       CODE BLOCK WITH 1-CLICK COPY
+       ========================================================================= */
+    function CodeBlock({ label, code, output, error, grow = false, darkMode }) {
+      const [copied, setCopied] = useState(false);
+      const copy = () => {
+        navigator.clipboard.writeText(code);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1200);
+      };
+      return (
+        <div className={`flex flex-col gap-2 min-h-0 ${grow ? "h-full" : ""}`}>
+          <div className={`rounded-xl border border-slate-800 overflow-hidden bg-slate-950 flex flex-col ${grow ? "flex-1" : ""}`}>
+            <div className="flex items-center justify-between px-3.5 py-1.5 bg-slate-900/90 border-b border-slate-800 text-[11px] font-mono text-slate-400 shrink-0">
+              <span>{label || "python"}</span>
+              <button onClick={copy} className="px-2 py-0.5 rounded bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-sky-400 font-semibold">
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <pre className={`code-pre p-3.5 text-xs sm:text-[13px] text-slate-100 overflow-x-auto m-0 ${grow ? "flex-1 flex flex-col justify-center" : ""}`}>{code}</pre>
+          </div>
+          {output && (
+            <div className={`rounded-xl border px-3.5 py-2 font-mono text-xs whitespace-pre-wrap shrink-0 ${
+              darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900"
+            }`}>
+              <span className="font-bold opacity-75">OUT: </span>{output}
+            </div>
+          )}
+          {error && (
+            <div className={`rounded-xl border px-3.5 py-2 font-mono text-xs whitespace-pre-wrap shrink-0 ${
+              darkMode ? "border-rose-900/70 bg-rose-950/30 text-rose-300" : "border-rose-300 bg-rose-50 text-rose-900"
+            }`}>
+              <span className="font-bold opacity-75">ERR: </span>{error}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       SVG 1: DICTIONARY KEY-VALUE ANATOMY (SLIDE 02)
+       ========================================================================= */
+    function DictAnatomySVG({ darkMode }) {
+      const txt = darkMode ? "#f8fafc" : "#0f172a";
+      const muted = darkMode ? "#94a3b8" : "#475569";
+      const card = darkMode ? "#0f172a" : "#ffffff";
+      const pairs = [
+        { k: '"customer_id"', v: '"CUST-101"', t: "str" },
+        { k: '"region"', v: '"East"', t: "str" },
+        { k: '"orders"', v: '12', t: "int" },
+        { k: '"active"', v: 'True', t: "bool" },
+      ];
+      return (
+        <div className={`rounded-xl border p-4 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"}`}>
+          <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-2">
+            Dictionary Anatomy: Key (Unique, Immutable) &rarr; Value (Any Type)
+          </div>
+          <svg viewBox="0 0 820 155" className="w-full block" style={{ maxHeight: "175px" }}>
+            <defs>
+              <marker id="arrD" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+              </marker>
+            </defs>
+            {pairs.map((p, i) => {
+              const x = 14 + i * 202;
+              return (
+                <g key={p.k}>
+                  <rect x={x} y="16" width="184" height="122" rx="10" fill={card} stroke={darkMode ? "#334155" : "#cbd5e1"} strokeWidth="1.6" />
+                  <text x={x + 92} y="34" textAnchor="middle" fill={muted} fontSize="10" fontWeight="700" fontFamily="Consolas, monospace">PAIR {i + 1}</text>
+                  <rect x={x + 14} y="42" width="156" height="30" rx="6" fill={darkMode ? "#451a03" : "#fef3c7"} stroke="#f59e0b" strokeWidth="1.5" />
+                  <text x={x + 92} y="62" textAnchor="middle" fill={darkMode ? "#fde68a" : "#92400e"} fontSize="12" fontWeight="700" fontFamily="Consolas, monospace">{p.k}</text>
+                  <line x1={x + 92} y1="72" x2={x + 92} y2="87" stroke="#fbbf24" strokeWidth="1.8" markerEnd="url(#arrD)" />
+                  <rect x={x + 14} y="89" width="156" height="30" rx="6" fill={darkMode ? "#064e3b" : "#d1fae5"} stroke="#10b981" strokeWidth="1.5" />
+                  <text x={x + 92} y="109" textAnchor="middle" fill={darkMode ? "#a7f3d0" : "#065f46"} fontSize="12.5" fontWeight="700" fontFamily="Consolas, monospace">{p.v}</text>
+                  <text x={x + 92} y="131" textAnchor="middle" fill={muted} fontSize="10" fontFamily="Consolas, monospace">value type: {p.t}</text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       SVG 2: NESTED DICTIONARY HIERARCHY (SLIDE 11)
+       ========================================================================= */
+    function NestedDictSVG({ darkMode }) {
+      const txt = darkMode ? "#f8fafc" : "#0f172a";
+      const muted = darkMode ? "#94a3b8" : "#475569";
+      return (
+        <div className={`rounded-xl border p-4 h-full flex flex-col min-h-0 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"}`}>
+          <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-2 shrink-0">
+            Structure Map: Dictionary of Dictionaries
+          </div>
+          <div className="flex-1 flex items-center justify-center min-h-0">
+            <svg viewBox="0 0 460 250" className="w-full h-full max-h-[340px] block" preserveAspectRatio="xMidYMid meet">
+              {/* Root */}
+              <rect x="135" y="12" width="190" height="38" rx="8" fill={darkMode ? "#0c4a6e" : "#e0f2fe"} stroke="#38bdf8" strokeWidth="2" />
+              <text x="230" y="36" textAnchor="middle" fill={txt} fontSize="13.5" fontWeight="700" fontFamily="Consolas, monospace">customers (dict)</text>
+
+              {/* Connectors L1 -> L2 */}
+              <line x1="185" y1="50" x2="115" y2="90" stroke="#fbbf24" strokeWidth="2" />
+              <line x1="275" y1="50" x2="345" y2="90" stroke="#fbbf24" strokeWidth="2" />
+
+              {/* Outer Keys */}
+              <rect x="42" y="90" width="146" height="36" rx="7" fill={darkMode ? "#451a03" : "#fef3c7"} stroke="#f59e0b" strokeWidth="1.8" />
+              <text x="115" y="113" textAnchor="middle" fill={darkMode ? "#fde68a" : "#92400e"} fontSize="13" fontWeight="700" fontFamily="Consolas, monospace">"CUST-101"</text>
+
+              <rect x="272" y="90" width="146" height="36" rx="7" fill={darkMode ? "#451a03" : "#fef3c7"} stroke="#f59e0b" strokeWidth="1.8" />
+              <text x="345" y="113" textAnchor="middle" fill={darkMode ? "#fde68a" : "#92400e"} fontSize="13" fontWeight="700" fontFamily="Consolas, monospace">"CUST-102"</text>
+
+              {/* Connectors L2 -> L3 */}
+              <line x1="115" y1="126" x2="115" y2="152" stroke="#10b981" strokeWidth="2" />
+              <line x1="345" y1="126" x2="345" y2="152" stroke="#10b981" strokeWidth="2" />
+
+              {/* Inner Dicts */}
+              <rect x="20" y="152" width="190" height="72" rx="8" fill={darkMode ? "#064e3b" : "#d1fae5"} stroke="#10b981" strokeWidth="1.8" />
+              <text x="115" y="174" textAnchor="middle" fill={darkMode ? "#a7f3d0" : "#065f46"} fontSize="11.5" fontWeight="700" fontFamily="Consolas, monospace">"region": "East"</text>
+              <text x="115" y="193" textAnchor="middle" fill={darkMode ? "#a7f3d0" : "#065f46"} fontSize="11.5" fontFamily="Consolas, monospace">"orders": 12</text>
+              <text x="115" y="212" textAnchor="middle" fill={darkMode ? "#a7f3d0" : "#065f46"} fontSize="11.5" fontFamily="Consolas, monospace">"spend": 48000</text>
+
+              <rect x="250" y="152" width="190" height="72" rx="8" fill={darkMode ? "#064e3b" : "#d1fae5"} stroke="#10b981" strokeWidth="1.8" />
+              <text x="345" y="174" textAnchor="middle" fill={darkMode ? "#a7f3d0" : "#065f46"} fontSize="11.5" fontWeight="700" fontFamily="Consolas, monospace">"region": "North"</text>
+              <text x="345" y="193" textAnchor="middle" fill={darkMode ? "#a7f3d0" : "#065f46"} fontSize="11.5" fontFamily="Consolas, monospace">"orders": 8</text>
+              <text x="345" y="212" textAnchor="middle" fill={darkMode ? "#a7f3d0" : "#065f46"} fontSize="11.5" fontFamily="Consolas, monospace">"spend": 31000</text>
+
+              <text x="230" y="242" textAnchor="middle" fill={muted} fontSize="11" fontFamily="Consolas, monospace">Chained Lookup: customers["CUST-101"]["region"] &rarr; "East"</text>
+            </svg>
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       SVG 3: HASH TABLE vs LINEAR LIST SCAN (SLIDE 14)
+       ========================================================================= */
+    function HashTableSVG({ darkMode }) {
+      const txt = darkMode ? "#f8fafc" : "#0f172a";
+      const muted = darkMode ? "#94a3b8" : "#475569";
+      const box = darkMode ? "#0f172a" : "#ffffff";
+      const stroke = darkMode ? "#334155" : "#cbd5e1";
+      return (
+        <div className={`rounded-xl border p-4 flex-1 flex flex-col min-h-0 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"}`}>
+          <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-2 shrink-0">
+            Lookup Mechanics: List Linear Scan O(n) vs. Dict / Set Hash Lookup O(1) avg
+          </div>
+          <div className="flex-1 flex items-center justify-center min-h-0">
+            <svg viewBox="0 0 880 215" className="w-full h-full max-h-[260px] block" preserveAspectRatio="xMidYMid meet">
+              <defs>
+                <marker id="arrH" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" />
+                </marker>
+                <marker id="arrR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171" />
+                </marker>
+              </defs>
+
+              {/* Top row: List Scan */}
+              <text x="20" y="28" fill="#f87171" fontSize="13" fontWeight="700" fontFamily="Consolas, monospace">LIST: "CUST-904" in customer_list   &rarr; checks item by item (slower as list grows)</text>
+              {["CUST-101", "CUST-205", "CUST-318", "CUST-542", "...", "CUST-904"].map((id, i) => {
+                const x = 20 + i * 138;
+                const hit = i === 5;
+                return (
+                  <g key={i}>
+                    <rect x={x} y="42" width="114" height="40" rx="7" fill={hit ? (darkMode ? "#064e3b" : "#d1fae5") : box} stroke={hit ? "#10b981" : "#f87171"} strokeWidth="1.6" />
+                    <text x={x + 57} y="67" textAnchor="middle" fill={txt} fontSize="12" fontWeight="700" fontFamily="Consolas, monospace">{id}</text>
+                    {i < 5 && <line x1={x + 114} y1="62" x2={x + 136} y2="62" stroke="#f87171" strokeWidth="1.8" markerEnd="url(#arrR)" />}
+                  </g>
+                );
+              })}
+
+              <line x1="20" y1="104" x2="860" y2="104" stroke={stroke} strokeDasharray="5,4" />
+
+              {/* Bottom row: Hash Table */}
+              <text x="20" y="130" fill="#34d399" fontSize="13" fontWeight="700" fontFamily="Consolas, monospace">DICT / SET: "CUST-904" in customer_set   &rarr; hash("CUST-904") jumps straight to slot</text>
+              <rect x="20" y="148" width="160" height="48" rx="8" fill={darkMode ? "#451a03" : "#fef3c7"} stroke="#f59e0b" strokeWidth="1.8" />
+              <text x="100" y="177" textAnchor="middle" fill={darkMode ? "#fde68a" : "#92400e"} fontSize="14" fontWeight="700" fontFamily="Consolas, monospace">"CUST-904"</text>
+
+              <line x1="180" y1="172" x2="238" y2="172" stroke="#10b981" strokeWidth="2.2" markerEnd="url(#arrH)" />
+
+              <rect x="240" y="148" width="188" height="48" rx="8" fill={darkMode ? "#0c4a6e" : "#e0f2fe"} stroke="#38bdf8" strokeWidth="2" />
+              <text x="334" y="170" textAnchor="middle" fill={txt} fontSize="12.5" fontWeight="700" fontFamily="Consolas, monospace">hash(key) % size</text>
+              <text x="334" y="187" textAnchor="middle" fill={muted} fontSize="10.5" fontFamily="Consolas, monospace">computes bucket #3</text>
+
+              <line x1="428" y1="172" x2="486" y2="172" stroke="#10b981" strokeWidth="2.2" markerEnd="url(#arrH)" />
+
+              {[0, 1, 2, 3, 4].map((slot) => {
+                const x = 488 + slot * 74;
+                const hit = slot === 3;
+                return (
+                  <g key={slot}>
+                    <rect x={x} y="148" width="66" height="48" rx="7" fill={hit ? (darkMode ? "#064e3b" : "#d1fae5") : box} stroke={hit ? "#10b981" : stroke} strokeWidth={hit ? "2.4" : "1.5"} />
+                    <text x={x + 33} y="167" textAnchor="middle" fill={muted} fontSize="10" fontFamily="Consolas, monospace">slot {slot}</text>
+                    <text x={x + 33} y="185" textAnchor="middle" fill={hit ? "#34d399" : muted} fontSize="11" fontWeight="700" fontFamily="Consolas, monospace">{hit ? "FOUND" : "---"}</text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       SVG 4: STATIC VENN DIAGRAM TRIO (PDF FIGURE 5)
+       ========================================================================= */
+    function VennTrioSVG({ darkMode }) {
+      const txt = darkMode ? "#f8fafc" : "#0f172a";
+      const muted = darkMode ? "#94a3b8" : "#475569";
+      const cardBg = darkMode ? "#070d1b" : "#f8fafc";
+      const dim = darkMode ? "rgba(148,163,184,0.10)" : "rgba(148,163,184,0.18)";
+      const panels = [
+        { title: "Union (A | B)", sub: "a.union(b) → {10,20,30,40,50,60}", fillA: "rgba(56,189,248,0.34)", fillB: "rgba(56,189,248,0.34)", fillMid: "rgba(56,189,248,0.34)", strokeA: "#38bdf8", strokeB: "#38bdf8", opA: 1, opMid: 1, opB: 1 },
+        { title: "Intersection (A & B)", sub: "a.intersection(b) → {30,40}", fillA: dim, fillB: dim, fillMid: "rgba(52,211,153,0.52)", strokeA: "#64748b", strokeB: "#64748b", opA: 0.42, opMid: 1, opB: 0.42 },
+        { title: "Difference (A - B)", sub: "a.difference(b) → {10,20}", fillA: "rgba(251,191,36,0.38)", fillB: dim, fillMid: cardBg, strokeA: "#fbbf24", strokeB: "#64748b", opA: 1, opMid: 0.32, opB: 0.32 },
+      ];
+      return (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          {panels.map((p, idx) => (
+            <div key={p.title} className={`rounded-xl border p-3.5 flex flex-col items-center ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"}`}>
+              <div className="text-xs font-mono font-bold text-sky-400 mb-1">{p.title}</div>
+              <svg viewBox="0 0 240 128" className="w-full max-w-[260px]">
+                <defs>
+                  <clipPath id={`clipA-${idx}`}><circle cx="92" cy="64" r="45" /></clipPath>
+                </defs>
+                <circle cx="92" cy="64" r="45" fill={p.fillA} />
+                <circle cx="148" cy="64" r="45" fill={p.fillB} />
+                <circle cx="148" cy="64" r="45" fill={p.fillMid} clipPath={`url(#clipA-${idx})`} />
+                <circle cx="92" cy="64" r="45" fill="none" stroke={p.strokeA} strokeWidth="2" />
+                <circle cx="148" cy="64" r="45" fill="none" stroke={p.strokeB} strokeWidth="2" />
+                <text x="68" y="68" textAnchor="middle" fill={txt} fontSize="12" fontWeight="700" fontFamily="Consolas, monospace" opacity={p.opA}>10, 20</text>
+                <text x="120" y="68" textAnchor="middle" fill={txt} fontSize="12" fontWeight="700" fontFamily="Consolas, monospace" opacity={p.opMid}>30, 40</text>
+                <text x="172" y="68" textAnchor="middle" fill={txt} fontSize="12" fontWeight="700" fontFamily="Consolas, monospace" opacity={p.opB}>50, 60</text>
+                <text x="72" y="14" textAnchor="middle" fill={muted} fontSize="11" fontWeight="700" fontFamily="Consolas, monospace">A</text>
+                <text x="168" y="14" textAnchor="middle" fill={muted} fontSize="11" fontWeight="700" fontFamily="Consolas, monospace">B</text>
+              </svg>
+              <div className="text-[11px] font-mono opacity-80 mt-1 text-center">{p.sub}</div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       SVG 5: COLLECTION SELECTION DECISION TREE (SLIDE 20)
+       ========================================================================= */
+    function CollectionDecisionSVG({ darkMode }) {
+      const txt = darkMode ? "#f8fafc" : "#0f172a";
+      const box = darkMode ? "#0f172a" : "#ffffff";
+      const stroke = darkMode ? "#475569" : "#94a3b8";
+      return (
+        <div className={`rounded-xl border p-3.5 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"}`}>
+          <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-1.5">
+            Decision Guide: Choosing the Right Python Collection
+          </div>
+          <svg viewBox="0 0 880 120" className="w-full block" style={{ maxHeight: "126px" }}>
+            <defs>
+              <marker id="arrDT" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill={stroke} />
+              </marker>
+            </defs>
+            <rect x="10" y="34" width="160" height="50" rx="8" fill={darkMode ? "#0c4a6e" : "#e0f2fe"} stroke="#38bdf8" strokeWidth="2" />
+            <text x="90" y="55" textAnchor="middle" fill={txt} fontSize="12" fontWeight="700" fontFamily="Inter, sans-serif">Need named</text>
+            <text x="90" y="72" textAnchor="middle" fill={txt} fontSize="12" fontWeight="700" fontFamily="Inter, sans-serif">key:value pairs?</text>
+            <line x1="170" y1="59" x2="210" y2="59" stroke={stroke} strokeWidth="1.8" markerEnd="url(#arrDT)" />
+            <text x="190" y="51" textAnchor="middle" fill="#10b981" fontSize="10" fontWeight="700" fontFamily="Consolas, monospace">No</text>
+
+            <line x1="90" y1="84" x2="90" y2="96" stroke="#fbbf24" strokeWidth="1.8" />
+            <text x="90" y="111" textAnchor="middle" fill="#fbbf24" fontSize="11.5" fontWeight="800" fontFamily="Consolas, monospace">YES &rarr; dict {"{k:v}"}</text>
+
+            <rect x="212" y="34" width="164" height="50" rx="8" fill={box} stroke="#a78bfa" strokeWidth="1.8" />
+            <text x="294" y="55" textAnchor="middle" fill={txt} fontSize="12" fontWeight="700" fontFamily="Inter, sans-serif">Need unique items</text>
+            <text x="294" y="72" textAnchor="middle" fill={txt} fontSize="12" fontWeight="700" fontFamily="Inter, sans-serif">or Venn ops?</text>
+            <line x1="376" y1="59" x2="416" y2="59" stroke={stroke} strokeWidth="1.8" markerEnd="url(#arrDT)" />
+            <text x="396" y="51" textAnchor="middle" fill="#10b981" fontSize="10" fontWeight="700" fontFamily="Consolas, monospace">No</text>
+
+            <line x1="294" y1="84" x2="294" y2="96" stroke="#a78bfa" strokeWidth="1.8" />
+            <text x="294" y="111" textAnchor="middle" fill="#a78bfa" fontSize="11.5" fontWeight="800" fontFamily="Consolas, monospace">YES &rarr; set()</text>
+
+            <rect x="418" y="34" width="174" height="50" rx="8" fill={box} stroke="#f43f5e" strokeWidth="1.8" />
+            <text x="505" y="55" textAnchor="middle" fill={txt} fontSize="12" fontWeight="700" fontFamily="Inter, sans-serif">Should values stay</text>
+            <text x="505" y="72" textAnchor="middle" fill={txt} fontSize="12" fontWeight="700" fontFamily="Inter, sans-serif">unchanged (fixed)?</text>
+            <line x1="592" y1="59" x2="640" y2="59" stroke={stroke} strokeWidth="1.8" markerEnd="url(#arrDT)" />
+            <text x="616" y="51" textAnchor="middle" fill="#10b981" fontSize="10" fontWeight="700" fontFamily="Consolas, monospace">No</text>
+
+            <line x1="505" y1="84" x2="505" y2="96" stroke="#fb7185" strokeWidth="1.8" />
+            <text x="505" y="111" textAnchor="middle" fill="#fb7185" fontSize="11.5" fontWeight="800" fontFamily="Consolas, monospace">YES &rarr; tuple ()</text>
+
+            <rect x="642" y="34" width="224" height="50" rx="8" fill={darkMode ? "#064e3b" : "#d1fae5"} stroke="#10b981" strokeWidth="2" />
+            <text x="754" y="56" textAnchor="middle" fill={darkMode ? "#a7f3d0" : "#065f46"} fontSize="13.5" fontWeight="800" fontFamily="Consolas, monospace">list []</text>
+            <text x="754" y="74" textAnchor="middle" fill={darkMode ? "#6ee7b7" : "#047857"} fontSize="10.5" fontFamily="Inter, sans-serif">ordered, mutable, duplicates OK</text>
+          </svg>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       INTERACTIVE 1: DICTIONARY MEMORY & MUTATION INSPECTOR (SLIDE 09)
+       ========================================================================= */
+    function DictInspector({ darkMode }) {
+      const initial = { customer_id: "CUST-101", region: "East", orders: 12, active: true };
+      const [dict, setDict] = useState(initial);
+      const [keyInput, setKeyInput] = useState("tier");
+      const [valInput, setValInput] = useState("Enterprise");
+      const [lastMsg, setLastMsg] = useState('Ready — test lookup, set/update, .get(), or .pop() live.');
+      const [isErr, setIsErr] = useState(false);
+
+      const cleanKey = keyInput.trim();
+      const formatPyVal = (v) => {
+        if (typeof v === "boolean") return v ? "True" : "False";
+        if (typeof v === "number") return String(v);
+        return JSON.stringify(v);
+      };
+      const parseInputVal = (raw) => {
+        if (raw === "True") return true;
+        if (raw === "False") return false;
+        if (raw !== "" && !isNaN(Number(raw))) return Number(raw);
+        return raw;
+      };
+
+      const doSet = () => {
+        if (!cleanKey) return;
+        const parsed = parseInputVal(valInput);
+        setDict(prev => ({ ...prev, [cleanKey]: parsed }));
+        setIsErr(false);
+        setLastMsg(`dict["${cleanKey}"] = ${formatPyVal(parsed)}  (${cleanKey in dict ? "updated existing key" : "added new key"})`);
+      };
+      const doSetDefault = () => {
+        if (!cleanKey) return;
+        if (cleanKey in dict) {
+          setIsErr(false);
+          setLastMsg(`setdefault("${cleanKey}", ...) → kept existing value: ${formatPyVal(dict[cleanKey])}`);
+        } else {
+          const parsed = parseInputVal(valInput);
+          setDict(prev => ({ ...prev, [cleanKey]: parsed }));
+          setIsErr(false);
+          setLastMsg(`setdefault("${cleanKey}", ${formatPyVal(parsed)}) → key missing, inserted new pair!`);
+        }
+      };
+      const doBracketLookup = () => {
+        if (cleanKey in dict) {
+          setIsErr(false);
+          setLastMsg(`dict["${cleanKey}"] → ${formatPyVal(dict[cleanKey])}`);
+        } else {
+          setIsErr(true);
+          setLastMsg(`KeyError: '${cleanKey}' (direct [] crashes on missing keys)`);
+        }
+      };
+      const doGetLookup = () => {
+        if (cleanKey in dict) {
+          setIsErr(false);
+          setLastMsg(`dict.get("${cleanKey}", "N/A") → ${formatPyVal(dict[cleanKey])}`);
+        } else {
+          setIsErr(false);
+          setLastMsg(`dict.get("${cleanKey}", "N/A") → "N/A" (safe, no crash!)`);
+        }
+      };
+      const doPop = () => {
+        if (cleanKey in dict) {
+          const val = dict[cleanKey];
+          setDict(prev => {
+            const copy = { ...prev };
+            delete copy[cleanKey];
+            return copy;
+          });
+          setIsErr(false);
+          setLastMsg(`dict.pop("${cleanKey}") → returned ${formatPyVal(val)} and removed key`);
+        } else {
+          setIsErr(true);
+          setLastMsg(`KeyError: '${cleanKey}' (use pop("${cleanKey}", None) to avoid crash)`);
+        }
+      };
+      const doReset = () => {
+        setDict(initial);
+        setIsErr(false);
+        setLastMsg("Reset to initial CUST-101 dictionary.");
+      };
+
+      const inp = darkMode ? "bg-slate-950 border-slate-800 text-slate-100" : "bg-white border-slate-300 text-slate-900";
+      const box = darkMode ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+      const entries = Object.entries(dict);
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+          <div className="lg:col-span-6 flex flex-col gap-3 justify-between">
+            <div className={`rounded-xl border p-4 flex flex-col gap-3 text-xs font-mono ${box}`}>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="opacity-70 block mb-1">Key (str)</label>
+                  <input value={keyInput} onChange={e => setKeyInput(e.target.value)} className={`w-full px-2.5 py-1.5 rounded border text-sm ${inp}`} />
+                </div>
+                <div>
+                  <label className="opacity-70 block mb-1">Value (str / int / bool)</label>
+                  <input value={valInput} onChange={e => setValInput(e.target.value)} className={`w-full px-2.5 py-1.5 rounded border text-sm ${inp}`} />
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={doSet} className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold">d[k] = v</button>
+                <button onClick={doSetDefault} className="px-3 py-1.5 rounded-lg bg-purple-500 hover:bg-purple-400 text-white font-bold">setdefault()</button>
+                <button onClick={doBracketLookup} className={`px-3 py-1.5 rounded-lg border font-semibold ${inp}`}>Lookup d[k]</button>
+                <button onClick={doGetLookup} className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold">Safe .get()</button>
+                <button onClick={doPop} className="px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold">.pop(k)</button>
+                <button onClick={doReset} className={`px-3 py-1.5 rounded-lg border ${inp}`}>Reset</button>
+              </div>
+            </div>
+
+            <div className={`rounded-xl border px-4 py-3 font-mono text-xs ${
+              isErr
+                ? (darkMode ? "border-rose-900/70 bg-rose-950/30 text-rose-300" : "border-rose-300 bg-rose-50 text-rose-900")
+                : (darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900")
+            }`}>
+              <strong>{isErr ? "ERR: " : "RESULT: "}</strong>{lastMsg}
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3.5 font-mono text-xs text-slate-200 flex-1 flex flex-col justify-center gap-1.5 overflow-x-auto">
+              <div><span className="text-sky-400">len(d):</span> {entries.length}</div>
+              <div><span className="text-amber-400">list(d.keys()):</span> [{entries.map(([k]) => JSON.stringify(k)).join(", ")}]</div>
+              <div><span className="text-emerald-400">list(d.values()):</span> [{entries.map(([, v]) => formatPyVal(v)).join(", ")}]</div>
+            </div>
+          </div>
+
+          <div className={`lg:col-span-6 rounded-xl border p-4 flex flex-col min-h-0 ${box}`}>
+            <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-2 shrink-0">
+              Live Dictionary State ({entries.length} key-value pairs)
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              <table className="w-full border-collapse text-xs sm:text-sm font-mono">
+                <thead>
+                  <tr>
+                    <th className={`border p-2.5 text-left ${darkMode ? "bg-slate-800 text-amber-400 border-slate-700" : "bg-slate-100 text-amber-800 border-slate-300"}`}>Key (Immutable)</th>
+                    <th className={`border p-2.5 text-left ${darkMode ? "bg-slate-800 text-emerald-400 border-slate-700" : "bg-slate-100 text-emerald-800 border-slate-300"}`}>Value</th>
+                    <th className={`border p-2.5 text-center ${darkMode ? "bg-slate-800 text-sky-400 border-slate-700" : "bg-slate-100 text-sky-800 border-slate-300"}`}>Type</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {entries.map(([k, v]) => (
+                    <tr key={k}>
+                      <td className={`border p-2.5 text-amber-400 font-bold ${darkMode ? "border-slate-800" : "border-slate-200"}`}>"{k}"</td>
+                      <td className={`border p-2.5 text-emerald-400 ${darkMode ? "border-slate-800" : "border-slate-200"}`}>{formatPyVal(v)}</td>
+                      <td className={`border p-2.5 text-center opacity-70 ${darkMode ? "border-slate-800" : "border-slate-200"}`}>{typeof v === "boolean" ? "bool" : typeof v === "number" ? "int/float" : "str"}</td>
+                    </tr>
+                  ))}
+                  {entries.length === 0 && (
+                    <tr><td colSpan="3" className="p-4 text-center opacity-50 italic">Empty dict {`{}`}</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       INTERACTIVE 2: VENN SET & METHOD EXPLORER (SLIDE 17)
+       ========================================================================= */
+    function InteractiveVennExplorer({ darkMode }) {
+      const datasets = {
+        numeric: {
+          label: "PDF Example (10..60)",
+          nameA: "Set A",
+          nameB: "Set B",
+          onlyA: ["10", "20"],
+          both: ["30", "40"],
+          onlyB: ["50", "60"],
+          varA: "a",
+          varB: "b",
+        },
+        clients: {
+          label: "Q1 vs Q2 Active Clients",
+          nameA: "Q1",
+          nameB: "Q2",
+          onlyA: ["CUST-101"],
+          both: ["CUST-102", "CUST-103"],
+          onlyB: ["CUST-104"],
+          varA: "q1",
+          varB: "q2",
+        },
+      };
+
+      const [dsKey, setDsKey] = useState("numeric");
+      const [opKey, setOpKey] = useState("union");
+      const ds = datasets[dsKey];
+
+      const ops = {
+        union: { label: "Union ( | )", sym: "|", meth: "union", note: dsKey === "clients" ? "All active clients across Q1 and Q2." : "All unique elements from both sets.", hiA: true, hiMid: true, hiB: true, col: "#38bdf8", res: [...ds.onlyA, ...ds.both, ...ds.onlyB] },
+        inter: { label: "Intersection ( & )", sym: "&", meth: "intersection", note: dsKey === "clients" ? "Retained clients present in both Q1 and Q2." : "Only elements present in BOTH sets.", hiA: false, hiMid: true, hiB: false, col: "#34d399", res: [...ds.both] },
+        diffAB: { label: `Diff (${ds.nameA} - ${ds.nameB})`, sym: "-", meth: "difference", note: dsKey === "clients" ? "Churned clients (in Q1, not in Q2)." : "Elements in A only (not in B).", hiA: true, hiMid: false, hiB: false, col: "#fbbf24", res: [...ds.onlyA] },
+        diffBA: { label: `Diff (${ds.nameB} - ${ds.nameA})`, sym: "rev-", meth: "difference", note: dsKey === "clients" ? "New clients acquired in Q2." : "Elements in B only (not in A).", hiA: false, hiMid: false, hiB: true, col: "#fb7185", res: [...ds.onlyB] },
+        sym: { label: "Symmetric Diff ( ^ )", sym: "^", meth: "symmetric_difference", note: dsKey === "clients" ? "Clients active in only one quarter." : "In either A or B, but NOT both.", hiA: true, hiMid: false, hiB: true, col: "#a78bfa", res: [...ds.onlyA, ...ds.onlyB] },
+      };
+
+      const cur = ops[opKey];
+      const expr = cur.sym === "rev-" ? `${ds.varB} - ${ds.varA}` : `${ds.varA} ${cur.sym} ${ds.varB}`;
+      const methExpr = cur.sym === "rev-" ? `${ds.varB}.${cur.meth}(${ds.varA})` : `${ds.varA}.${cur.meth}(${ds.varB})`;
+      const txt = darkMode ? "#f8fafc" : "#0f172a";
+      const cardBg = darkMode ? "#070d1b" : "#f8fafc";
+      const dim = darkMode ? "rgba(148,163,184,0.10)" : "rgba(148,163,184,0.18)";
+      const box = darkMode ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+      const fillMid = cur.hiMid ? (cur.hiA && cur.hiB ? `${cur.col}55` : `${cur.col}88`) : cardBg;
+      const fs = dsKey === "clients" ? "11.5" : "17";
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+          <div className="lg:col-span-5 flex flex-col justify-between gap-3">
+            <div className={`rounded-xl border p-3.5 flex flex-col gap-2 ${box}`}>
+              <div className="flex gap-1.5 mb-1">
+                {Object.entries(datasets).map(([k, d]) => (
+                  <button key={k} onClick={() => setDsKey(k)}
+                    className={`flex-1 px-2.5 py-1.5 rounded-lg border font-mono text-[11px] ${
+                      dsKey === k ? "bg-emerald-500 text-slate-950 border-emerald-500 font-bold" : darkMode ? "bg-slate-900 border-slate-700 text-slate-300" : "bg-white border-slate-300"
+                    }`}>
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+              {Object.entries(ops).map(([k, o]) => (
+                <button key={k} onClick={() => setOpKey(k)}
+                  className={`px-3.5 py-2 rounded-lg border text-left font-mono text-xs sm:text-sm transition ${
+                    opKey === k ? "bg-sky-500 text-slate-950 border-sky-500 font-bold" : darkMode ? "bg-slate-900 border-slate-800 text-slate-200 hover:border-sky-500" : "bg-white border-slate-300 text-slate-800 hover:border-sky-500"
+                  }`}>
+                  {o.label}
+                </button>
+              ))}
+            </div>
+            <div className={`rounded-xl border p-4 font-mono text-xs space-y-1.5 ${darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900"}`}>
+              <div><strong>Operator:</strong> <code>{expr}</code> &nbsp;|&nbsp; <strong>Method:</strong> <code>{methExpr}</code></div>
+              <div className="break-all"><strong>Result:</strong> <code>{`{${cur.res.join(", ")}}`}</code></div>
+              <div className="font-sans text-xs opacity-85 pt-0.5">{cur.note}</div>
+            </div>
+          </div>
+
+          <div className={`lg:col-span-7 rounded-xl border p-5 flex flex-col items-center justify-center ${box}`}>
+            <div className="text-[11px] font-mono opacity-75 mb-2 text-center">
+              {ds.nameA} = {`{${[...ds.onlyA, ...ds.both].join(", ")}}`} &nbsp;&bull;&nbsp; {ds.nameB} = {`{${[...ds.both, ...ds.onlyB].join(", ")}}`}
+            </div>
+            <svg viewBox="0 0 430 232" className="w-full max-w-[490px]">
+              <defs>
+                <clipPath id="liveClipV2"><circle cx="158" cy="116" r="88" /></clipPath>
+              </defs>
+              <circle cx="158" cy="116" r="88" fill={cur.hiA ? `${cur.col}55` : dim} />
+              <circle cx="272" cy="116" r="88" fill={cur.hiB ? `${cur.col}55` : dim} />
+              <circle cx="272" cy="116" r="88" fill={fillMid} clipPath="url(#liveClipV2)" />
+              <circle cx="158" cy="116" r="88" fill="none" stroke={cur.hiA ? cur.col : "#64748b"} strokeWidth="2.5" />
+              <circle cx="272" cy="116" r="88" fill="none" stroke={cur.hiB ? cur.col : "#64748b"} strokeWidth="2.5" />
+
+              {ds.onlyA.map((val, idx) => (
+                <text key={val} x="112" y={ds.onlyA.length === 1 ? 120 : 108 + idx * 24} textAnchor="middle" fill={txt} fontSize={fs} fontWeight="800" fontFamily="Consolas, monospace" opacity={cur.hiA ? 1 : 0.3}>{val}</text>
+              ))}
+              {ds.both.map((val, idx) => (
+                <text key={val} x="215" y={108 + idx * 22} textAnchor="middle" fill={txt} fontSize={fs} fontWeight="800" fontFamily="Consolas, monospace" opacity={cur.hiMid ? 1 : 0.28}>{val}</text>
+              ))}
+              {ds.onlyB.map((val, idx) => (
+                <text key={val} x="318" y={ds.onlyB.length === 1 ? 120 : 108 + idx * 24} textAnchor="middle" fill={txt} fontSize={fs} fontWeight="800" fontFamily="Consolas, monospace" opacity={cur.hiB ? 1 : 0.3}>{val}</text>
+              ))}
+
+              <text x="128" y="20" textAnchor="middle" fill={darkMode ? "#94a3b8" : "#475569"} fontSize="13.5" fontWeight="700" fontFamily="Consolas, monospace">{ds.nameA}</text>
+              <text x="302" y="20" textAnchor="middle" fill={darkMode ? "#94a3b8" : "#475569"} fontSize="13.5" fontWeight="700" fontFamily="Consolas, monospace">{ds.nameB}</text>
+            </svg>
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       FULL-VIEWPORT SPACE-EFFICIENT SLIDE DECK SHELL
+       ========================================================================= */
+    function DeckShell({ slides, brandLabel, footerText }) {
+      const [current, setCurrent] = useState(0);
+      const [darkMode, setDarkMode] = useState(true);
+      const [editMode, setEditMode] = useState(false);
+
+      useEffect(() => {
+        document.documentElement.classList.toggle("dark", darkMode);
+        document.body.className = darkMode ? "bg-slate-950 text-slate-100" : "bg-slate-100 text-slate-900";
+      }, [darkMode]);
+
+      useEffect(() => {
+        const onKey = (e) => {
+          if (editMode || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+          if (e.key === 'ArrowRight' || e.key === 'PageDown') setCurrent(c => Math.min(c + 1, slides.length - 1));
+          if (e.key === 'ArrowLeft' || e.key === 'PageUp') setCurrent(c => Math.max(c - 1, 0));
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+      }, [editMode, slides.length]);
+
+      const fullScreen = () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+        else document.exitFullscreen();
+      };
+
+      const slide = slides[current];
+      const pct = ((current + 1) / slides.length) * 100;
+      const btnBase = darkMode
+        ? "bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-800"
+        : "bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300";
+
+      return (
+        <div className="h-screen flex flex-col">
+          <header className={`flex flex-wrap items-center justify-between gap-2 px-5 py-2 border-b text-xs shrink-0 ${
+            darkMode ? "bg-slate-950 border-slate-800" : "bg-white border-slate-200"
+          }`}>
+            <span className="font-mono font-bold text-sky-500 tracking-wide text-sm">{brandLabel}</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select value={current} onChange={e => setCurrent(Number(e.target.value))} className={`px-2.5 py-1 rounded border text-xs font-medium ${btnBase}`}>
+                {slides.map((s, i) => <option key={i} value={i}>{s.title}</option>)}
+              </select>
+              <span className="font-mono opacity-60 px-1.5">{current + 1}/{slides.length}</span>
+              <button onClick={() => setCurrent(c => Math.max(0, c - 1))} disabled={current === 0} className={`px-2.5 py-1 rounded border disabled:opacity-30 ${btnBase}`}>&#8592;</button>
+              <button onClick={() => setCurrent(c => Math.min(slides.length - 1, c + 1))} disabled={current === slides.length - 1} className="px-2.5 py-1 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold disabled:opacity-30">&#8594;</button>
+              <button onClick={() => setDarkMode(d => !d)} className={`px-2.5 py-1 rounded border ${btnBase}`}>{darkMode ? "Light" : "Dark"}</button>
+              <button onClick={() => setEditMode(m => !m)} className={`px-2.5 py-1 rounded border ${editMode ? "bg-amber-400 text-slate-950 border-amber-400 font-bold" : btnBase}`}>{editMode ? "Edit ON" : "Edit"}</button>
+              <button onClick={fullScreen} className={`px-2.5 py-1 rounded border ${btnBase}`}>F11</button>
+            </div>
+          </header>
+
+          <div className={`w-full h-1 shrink-0 ${darkMode ? "bg-slate-800" : "bg-slate-200"}`}>
+            <div className="h-full bg-sky-500" style={{ width: `${pct}%` }} />
+          </div>
+
+          <main className="flex-1 min-h-0 flex p-3 sm:p-4 overflow-hidden">
+            <div contentEditable={editMode} suppressContentEditableWarning={true}
+              className={`w-full max-w-[1600px] mx-auto h-full rounded-xl border px-6 sm:px-9 py-4 flex flex-col overflow-hidden ${
+                darkMode ? "bg-slate-900/90 border-slate-800" : "bg-white border-slate-200 shadow-sm"
+              }`}>
+              <div className={`shrink-0 pb-2.5 mb-3.5 border-b ${darkMode ? "border-slate-800/80" : "border-slate-200"}`}>
+                <div className="text-[11px] font-mono uppercase tracking-widest text-sky-500 font-semibold mb-0.5">{slide.tag}</div>
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight">{slide.heading}</h2>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col">
+                <div className="flex-1 flex flex-col justify-center min-h-fit">
+                  {slide.render(darkMode)}
+                </div>
+              </div>
+              <footer className={`shrink-0 flex justify-between items-center text-[11px] font-mono opacity-60 border-t pt-2 mt-3 ${darkMode ? "border-slate-800" : "border-slate-200"}`}>
+                <span>{footerText}</span>
+                <span>Slide {current + 1} of {slides.length}</span>
+              </footer>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       DAY 8 DETAILED THEORY DECK — 22 SLIDES (ZERO PRACTICAL / TASK SLIDES)
+       ========================================================================= */
+    function Day8App() {
+      const c = (dm) => dm ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+      const th = (dm) => dm ? "bg-slate-800 text-sky-400 border-slate-700" : "bg-slate-100 text-sky-800 border-slate-300";
+      const td = (dm) => dm ? "border-slate-800" : "border-slate-200";
+
+      const slides = [
+        /* SLIDE 01 */
+        {
+          title: "01. Overview & 22-Slide Roadmap",
+          tag: "Day 8 • 08_dictionaries_and_sets.ipynb • Detailed Theory",
+          heading: "Dictionaries & Sets: Deep Dive Theory Architecture",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+              <div className="lg:col-span-7 flex flex-col justify-between gap-3">
+                <div className="grid grid-cols-2 gap-3 flex-1">
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-amber-400 text-sm sm:text-base">1. Dict Core (S02–S06)</strong>
+                    <p className="text-xs sm:text-sm opacity-80 mt-0.5">Anatomy, hashing rules, 4 creation modes, lookup &amp; updates</p>
+                  </div>
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-sky-500 text-sm sm:text-base">2. Methods &amp; Nesting (S07–S12)</strong>
+                    <p className="text-xs sm:text-sm opacity-80 mt-0.5">Removal, dynamic views, inspector, iteration, nested records, comprehensions</p>
+                  </div>
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-purple-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-purple-400 text-sm sm:text-base">3. Sets &amp; Internals (S13–S19)</strong>
+                    <p className="text-xs sm:text-sm opacity-80 mt-0.5">Deduplication, O(1) hash lookup, Venn algebra, relations &amp; frozenset</p>
+                  </div>
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-emerald-500 text-sm sm:text-base">4. Synthesis (S20–S22)</strong>
+                    <p className="text-xs sm:text-sm opacity-80 mt-0.5">4-collection matrix, decision tree, 8 pitfalls &amp; interview Q&amp;As</p>
+                  </div>
+                </div>
+                <div className={`px-4 py-2.5 rounded-lg border font-mono text-xs flex flex-wrap justify-between gap-2 ${c(dm)}`}>
+                  <span><strong>Syllabus:</strong> Dictionaries and sets (tuples covered on Day 7)</span>
+                  <span><strong>Format:</strong> Theory, visuals &amp; demos only</span>
+                </div>
+              </div>
+              <MiniBarChart darkMode={dm} title="Slide Coverage Breakdown (22 Slides)" className="lg:col-span-5"
+                data={[
+                  { label: "Dict Core", value: 5, color: "#fbbf24" },
+                  { label: "Methods/Nest", value: 6, color: "#38bdf8" },
+                  { label: "Sets/Venn", value: 7, color: "#a78bfa" },
+                  { label: "Wrap-Up", value: 4, color: "#34d399" }
+                ]} />
+            </div>
+          )
+        },
+
+        /* SLIDE 02 */
+        {
+          title: "02. Dict Fundamentals & Anatomy",
+          tag: "Dictionaries 1 of 11 • Core Structure",
+          heading: "What Is a Dictionary? Named Key-Value Mapping",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <DictAnatomySVG darkMode={dm} />
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 items-stretch min-h-0">
+                <div className="lg:col-span-6 flex flex-col min-h-0">
+                  <CodeBlock darkMode={dm} grow={true} label="dict_anatomy.py"
+                    code={`customer = {
+    "customer_id": "CUST-101",
+    "region": "East",
+    "orders": 12,
+    "active": True
+}
+print(type(customer), "| len:", len(customer))
+print("Keys in order:", list(customer.keys()))`}
+                    output={`<class 'dict'> | len: 4\nKeys in order: ['customer_id', 'region', 'orders', 'active']`} />
+                </div>
+                <div className="lg:col-span-6 grid grid-cols-2 gap-3 text-xs sm:text-sm">
+                  <div className={`p-3.5 rounded-xl border border-l-4 border-l-sky-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-sky-500 mb-0.5">Mapping vs. Sequence</strong>
+                    <span className="opacity-85">Lists look up by numeric position (<code>rec[1]</code>); dicts look up by meaningful name (<code>rec["region"]</code>).</span>
+                  </div>
+                  <div className={`p-3.5 rounded-xl border border-l-4 border-l-emerald-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-emerald-500 mb-0.5">Insertion-Ordered</strong>
+                    <span className="opacity-85">Since Python 3.7, dictionaries reliably preserve the exact order keys were inserted.</span>
+                  </div>
+                  <div className={`p-3.5 rounded-xl border border-l-4 border-l-amber-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-amber-400 mb-0.5">Mutable Container</strong>
+                    <span className="opacity-85">Pairs can be added, updated, or deleted freely after the dictionary is created.</span>
+                  </div>
+                  <div className={`p-3.5 rounded-xl border border-l-4 border-l-purple-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-purple-400 mb-0.5">len(dict)</strong>
+                    <span className="opacity-85">Counts the number of <strong>key-value pairs</strong> (4 above, not 8 individual items).</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 03 */
+        {
+          title: "03. Key Rules, Hashability & Values",
+          tag: "Dictionaries 2 of 11 • Strict Constraints",
+          heading: "Valid vs. Invalid Keys & Duplicate Key Overwrites",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="key_rules.py"
+                code={`# VALID keys: immutable / hashable types
+valid = {
+    "East": 120000,          # str key
+    101: "Retail",           # int key
+    (2026, 1): 45000         # tuple of immutables
+}
+print("Valid:", valid)
+
+# DUPLICATE key: later value silently overwrites earlier!
+dup = {"region": "East", "region": "North"}
+print("Duplicate key:", dup)
+
+# VALUES can hold ANY type (including lists & dicts)
+mixed = {"id": "PROD-10", "scores": [80, 90], "meta": {"unit": "INR"}}
+print("Mixed values:", mixed)`}
+                output={`Valid: {'East': 120000, 101: 'Retail', (2026, 1): 45000}\nDuplicate key: {'region': 'North'}\nMixed values: {'id': 'PROD-10', 'scores': [80, 90], 'meta': {'unit': 'INR'}}`}
+                error={`TypeError: unhashable type: 'list'  (for {[1, 2]: "value"})`} />
+              <div className="flex flex-col justify-between gap-3">
+                <table className="w-full border-collapse text-xs sm:text-sm flex-1">
+                  <thead>
+                    <tr>
+                      <th className={`border p-2.5 text-left ${th(dm)}`}>Type</th>
+                      <th className={`border p-2.5 text-center ${th(dm)}`}>Valid Key?</th>
+                      <th className={`border p-2.5 text-center ${th(dm)}`}>Valid Value?</th>
+                      <th className={`border p-2.5 text-left ${th(dm)}`}>Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td className={`border p-2.5 font-mono ${td(dm)}`}>str, int, float, bool</td><td className={`border p-2.5 text-center text-emerald-400 font-bold ${td(dm)}`}>Yes</td><td className={`border p-2.5 text-center text-emerald-400 font-bold ${td(dm)}`}>Yes</td><td className={`border p-2.5 ${td(dm)}`}>Immutable &amp; hashable</td></tr>
+                    <tr><td className={`border p-2.5 font-mono ${td(dm)}`}>tuple (of immutables)</td><td className={`border p-2.5 text-center text-emerald-400 font-bold ${td(dm)}`}>Yes</td><td className={`border p-2.5 text-center text-emerald-400 font-bold ${td(dm)}`}>Yes</td><td className={`border p-2.5 ${td(dm)}`}>Fixed contents, safe hash</td></tr>
+                    <tr><td className={`border p-2.5 font-mono ${td(dm)}`}>frozenset</td><td className={`border p-2.5 text-center text-emerald-400 font-bold ${td(dm)}`}>Yes</td><td className={`border p-2.5 text-center text-emerald-400 font-bold ${td(dm)}`}>Yes</td><td className={`border p-2.5 ${td(dm)}`}>Immutable set variant</td></tr>
+                    <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>list, dict, set</td><td className={`border p-2.5 text-center text-rose-400 font-bold ${td(dm)}`}>No</td><td className={`border p-2.5 text-center text-emerald-400 font-bold ${td(dm)}`}>Yes</td><td className={`border p-2.5 ${td(dm)}`}>Mutable &rarr; unhashable</td></tr>
+                  </tbody>
+                </table>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-amber-500 text-xs ${c(dm)}`}>
+                  <strong>Hashability Rule:</strong> A key's hash must never change while inside the dictionary. If mutable lists were keys, modifying the list would break where Python looks for it in memory.
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 04 */
+        {
+          title: "04. Creating Dictionaries (4 Ways)",
+          tag: "Dictionaries 3 of 11 • Construction Patterns",
+          heading: "4 Ways to Create Dictionaries in Python",
+          render: (dm) => (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="1. Curly Braces Literal { } (most common)"
+                code={`d1 = {"region": "East", "target": 100000}
+empty = {}               # creates an empty dict
+print(d1, type(empty))`}
+                output={`{'region': 'East', 'target': 100000} <class 'dict'>`} />
+              <CodeBlock darkMode={dm} grow={true} label="2. dict() Constructor with Keyword Args"
+                code={`d2 = dict(region="North", target=95000)
+# Keys must be valid identifier names here
+print(d2)`}
+                output={`{'region': 'North', 'target': 95000}`} />
+              <CodeBlock darkMode={dm} grow={true} label="3. Pairing Two Lists via dict(zip(keys, vals))"
+                code={`cols = ["region", "orders", "revenue"]
+vals = ["South", 42, 140000]
+d3 = dict(zip(cols, vals))
+print(d3)`}
+                output={`{'region': 'South', 'orders': 42, 'revenue': 140000}`} />
+              <CodeBlock darkMode={dm} grow={true} label="4. Default Initialization with dict.fromkeys()"
+                code={`regions = ["East", "North", "South"]
+d4 = dict.fromkeys(regions, 0)
+# Tip: avoid mutable [] as default — all keys share it!
+print(d4)`}
+                output={`{'East': 0, 'North': 0, 'South': 0}`} />
+            </div>
+          )
+        },
+
+        /* SLIDE 05 */
+        {
+          title: "05. Reading Values & Membership",
+          tag: "Dictionaries 4 of 11 • Safe Lookup",
+          heading: "d[key] vs. d.get(key, default) & Membership (in)",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="dict_reading.py"
+                code={`cust = {"customer_id": "CUST-101", "region": "East", "orders": 12}
+
+print("Bracket:", cust["customer_id"])
+print("get existing:", cust.get("region"))
+print("get missing:", cust.get("tier"))            # None
+print("get default:", cust.get("tier", "Standard"))
+
+# Membership 'in' checks KEYS only, NOT values!
+print("'region' in cust:", "region" in cust)        # True
+print("'East' in cust:", "East" in cust)            # False!
+print("'East' in values:", "East" in cust.values()) # True`}
+                output={`Bracket: CUST-101\nget existing: East\nget missing: None\nget default: Standard\n'region' in cust: True\n'East' in cust: False\n'East' in values: True`}
+                error={`KeyError: 'tier'  (from cust["tier"])`} />
+              <div className="flex flex-col justify-between gap-3">
+                <table className="w-full border-collapse text-xs sm:text-sm flex-1">
+                  <thead><tr><th className={`border p-2.5 text-left ${th(dm)}`}>Lookup Pattern</th><th className={`border p-2.5 text-left ${th(dm)}`}>If Key Exists</th><th className={`border p-2.5 text-left ${th(dm)}`}>If Key Missing</th></tr></thead>
+                  <tbody>
+                    <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>d[key]</td><td className={`border p-2.5 ${td(dm)}`}>Returns value</td><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>Raises KeyError</td></tr>
+                    <tr><td className={`border p-2.5 font-mono text-emerald-400 ${td(dm)}`}>d.get(key)</td><td className={`border p-2.5 ${td(dm)}`}>Returns value</td><td className={`border p-2.5 font-mono text-emerald-400 ${td(dm)}`}>Returns None</td></tr>
+                    <tr><td className={`border p-2.5 font-mono text-emerald-400 ${td(dm)}`}>d.get(key, def)</td><td className={`border p-2.5 ${td(dm)}`}>Returns value</td><td className={`border p-2.5 font-mono text-emerald-400 ${td(dm)}`}>Returns def</td></tr>
+                    <tr><td className={`border p-2.5 font-mono text-sky-400 ${td(dm)}`}>key in d</td><td className={`border p-2.5 ${td(dm)}`}>True</td><td className={`border p-2.5 ${td(dm)}`}>False</td></tr>
+                  </tbody>
+                </table>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-sky-500 text-xs sm:text-sm ${c(dm)}`}>
+                  <strong>When to Use Each:</strong> Use <code>d[key]</code> when a missing key indicates a bug in your data. Use <code>d.get(key, default)</code> when optional fields might be absent.
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 06 */
+        {
+          title: "06. Adding, Updating, Merge & setdefault",
+          tag: "Dictionaries 5 of 11 • Mutation & Merging",
+          heading: "Updating Pairs, Merge Operators (| / |=) & setdefault()",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="dict_update_merge.py"
+                code={`prod = {"product_id": "PROD-205", "price": 1500}
+prod["price"] = 1800                         # overwrite existing
+prod["category"] = "Software"                # insert new key
+prod.update({"stock": 40, "active": True})   # bulk update
+
+# Python 3.9+ merge operator '|' (creates NEW dict)
+base  = {"East": 100, "North": 90}
+extra = {"North": 110, "South": 140}
+print("base | extra:", base | extra)         # right side wins
+base |= {"West": 85}                         # in-place merge
+print("base after |=:", base)
+
+# setdefault: inserts ONLY if key is missing!
+print("new:", prod.setdefault("currency", "INR"))
+print("old:", prod.setdefault("price", 9999))`}
+                output={`base | extra: {'East': 100, 'North': 110, 'South': 140}\nbase after |=: {'East': 100, 'North': 90, 'West': 85}\nnew: INR\nold: 1800`} />
+              <div className="flex flex-col justify-center gap-3 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 ${c(dm)}`}>
+                  <strong className="text-amber-400 block mb-1"><code>d.update(other)</code> vs. <code>d1 | d2</code></strong>
+                  <p className="text-xs sm:text-sm opacity-90"><code>.update()</code> modifies the original dictionary in place and returns <code>None</code>. The <code>|</code> operator (Python 3.9+) leaves both originals unchanged and returns a brand-new merged dict.</p>
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-purple-500 ${c(dm)}`}>
+                  <strong className="text-purple-400 block mb-1"><code>d.setdefault(k, default)</code></strong>
+                  <p className="text-xs sm:text-sm opacity-90">If <code>k</code> exists, returns its current value without overwriting. If missing, inserts <code>k: default</code> and returns <code>default</code>.</p>
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <strong className="text-emerald-500 block mb-1">Conflict Resolution</strong>
+                  <p className="text-xs sm:text-sm opacity-90">In both <code>update()</code> and <code>|</code>, when both dicts share a key (<code>"North"</code>), the <strong>right-hand / incoming</strong> value wins.</p>
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 07 */
+        {
+          title: "07. Removing Entries (4 Ways)",
+          tag: "Dictionaries 6 of 11 • Deletion Methods",
+          heading: "pop(k, default), popitem(), del & clear()",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="dict_remove.py"
+                code={`txn = {"txn_id": "TXN-501", "amount": 4500, "region": "East", "status": "Paid"}
+
+v = txn.pop("status")                  # removes & returns value
+missing = txn.pop("discount", 0)       # safe default, no error!
+print("pop('status'):", v, "| missing:", missing)
+
+last = txn.popitem()                   # removes last inserted pair
+print("popitem():", last, "| left:", txn)
+
+del txn["amount"]                      # statement (returns nothing)
+print("after del:", txn)
+
+txn.clear()                            # empties all pairs
+print("after clear():", txn)`}
+                output={`pop('status'): Paid | missing: 0\npopitem(): ('region', 'East') | left: {'txn_id': 'TXN-501', 'amount': 4500}\nafter del: {'txn_id': 'TXN-501'}\nafter clear(): {}`} />
+              <table className="w-full border-collapse text-xs sm:text-sm self-center">
+                <thead><tr><th className={`border p-2.5 text-left ${th(dm)}`}>Technique</th><th className={`border p-2.5 text-left ${th(dm)}`}>Returns</th><th className={`border p-2.5 text-left ${th(dm)}`}>If Missing / Empty</th></tr></thead>
+                <tbody>
+                  <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>d.pop(k)</td><td className={`border p-2.5 ${td(dm)}`}>Removed value</td><td className={`border p-2.5 ${td(dm)}`}><code>KeyError</code></td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-emerald-400 ${td(dm)}`}>d.pop(k, def)</td><td className={`border p-2.5 ${td(dm)}`}>Value or <code>def</code></td><td className={`border p-2.5 ${td(dm)}`}>Returns <code>def</code> safely</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>d.popitem()</td><td className={`border p-2.5 ${td(dm)}`}>Last <code>(k, v)</code> tuple</td><td className={`border p-2.5 ${td(dm)}`}><code>KeyError</code> if empty</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>del d[k]</td><td className={`border p-2.5 ${td(dm)}`}>Nothing (stmt)</td><td className={`border p-2.5 ${td(dm)}`}><code>KeyError</code></td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>d.clear()</td><td className={`border p-2.5 ${td(dm)}`}><code>None</code></td><td className={`border p-2.5 ${td(dm)}`}>Leaves <code>&#123;&#125;</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+          )
+        },
+
+        /* SLIDE 08 */
+        {
+          title: "08. Dynamic Views & Copy vs. Alias",
+          tag: "Dictionaries 7 of 11 • Memory Behavior",
+          heading: "Live View Objects (keys, values, items) & Aliasing Trap",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="dynamic_views.py"
+                code={`d = {"East": 120, "North": 95}
+k_view = d.keys()         # live view object!
+v_view = d.values()
+print("before:", list(k_view), list(v_view))
+
+d["South"] = 140          # view updates AUTOMATICALLY!
+print("after:",  list(k_view), list(v_view))
+print("items:",  list(d.items()))`}
+                output={`before: ['East', 'North'] [120, 95]\nafter: ['East', 'North', 'South'] [120, 95, 140]\nitems: [('East', 120), ('North', 95), ('South', 140)]`} />
+              <div className="flex flex-col justify-between gap-3">
+                <CodeBlock darkMode={dm} grow={true} label="alias_vs_copy.py"
+                  code={`orig = {"a": 1, "b": 2}
+alias = orig              # SAME object in memory!
+shallow = orig.copy()     # NEW separate dict
+
+alias["a"] = 99
+print("orig:",    orig)
+print("alias:",   alias)
+print("shallow:", shallow)`}
+                  output={`orig: {'a': 99, 'b': 2}\nalias: {'a': 99, 'b': 2}\nshallow: {'a': 1, 'b': 2}`} />
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-amber-500 text-xs ${c(dm)}`}>
+                  <strong>Important:</strong> <code>.copy()</code> creates a <em>shallow</em> copy — top-level keys are independent, while nested inner lists/dicts still share references (<code>copy.deepcopy()</code> separates nested objects).
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 09 */
+        {
+          title: "09. Interactive Dict Inspector",
+          tag: "Dictionaries 8 of 11 • Live Classroom Visualizer",
+          heading: "Interactive Dictionary Memory & Mutation Inspector",
+          render: (dm) => <DictInspector darkMode={dm} />
+        },
+
+        /* SLIDE 10 */
+        {
+          title: "10. Iterating Through Dictionaries",
+          tag: "Dictionaries 9 of 11 • Loop Patterns",
+          heading: "4 Iteration Patterns & Safe Deletion While Looping",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="dict_iteration.py"
+                code={`sales_reg = {"East": 120000, "North": 95000, "South": 140000}
+
+# 1. Aggregating values
+print("sum:", sum(sales_reg.values()))
+print("max key:", max(sales_reg, key=sales_reg.get))
+print("min val:", min(sales_reg.values()))
+
+# 2. Best pattern: unpack (key, value) via .items()
+for reg, amt in sales_reg.items():
+    print(f"{reg}: {amt}")
+
+# 3. Safe deletion: snapshot keys with list(d.keys())!
+sample = {"East": 120, "West": 0, "North": 95, "Central": 0}
+for k in list(sample.keys()):
+    if sample[k] == 0:
+        del sample[k]
+print("Cleaned:", sample)`}
+                output={`sum: 355000\nmax key: South\nmin val: 95000\nEast: 120000\nNorth: 95000\nSouth: 140000\nCleaned: {'East': 120, 'North': 95}`}
+                error={`RuntimeError: dictionary changed size during iteration  (if deleting inside 'for k in sample:')`} />
+              <div className="flex flex-col justify-center gap-3 text-sm">
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}><strong className="text-sky-500"><code>for k in d:</code></strong><p className="text-xs opacity-85 mt-0.5">Default iteration yields keys only (same as <code>d.keys()</code>).</p></div>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}><strong className="text-emerald-500"><code>for v in d.values():</code></strong><p className="text-xs opacity-85 mt-0.5">Yields values only — pairs cleanly with <code>sum()</code>, <code>min()</code>, <code>max()</code>.</p></div>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-amber-500 ${c(dm)}`}><strong className="text-amber-400"><code>for k, v in d.items():</code></strong><p className="text-xs opacity-85 mt-0.5">Uses tuple unpacking (Day 7) to access key and value together.</p></div>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-rose-500 ${c(dm)}`}><strong className="text-rose-400"><code>for k in list(d.keys()):</code></strong><p className="text-xs opacity-85 mt-0.5">Prevents <code>RuntimeError</code> when adding or deleting keys inside a loop.</p></div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 11 */
+        {
+          title: "11. Nested Dicts & Record Lists",
+          tag: "Dictionaries 10 of 11 • Analytics Schemas",
+          heading: "Nested Dictionaries & List-of-Dicts Record Structures",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+              <div className="lg:col-span-6 flex flex-col gap-3 justify-between">
+                <CodeBlock darkMode={dm} grow={true} label="nested_records.py"
+                  code={`# Pattern A: Dict of Dicts (fast ID lookup)
+customers = {
+    "CUST-101": {"region": "East", "orders": 12, "spend": 48000},
+    "CUST-102": {"region": "North", "orders": 8, "spend": 31000},
+}
+print(customers["CUST-101"]["region"])
+# Safe chained lookup (never crashes!)
+print(customers.get("CUST-999", {}).get("region", "Unknown"))
+
+# Pattern B: List of Dicts (table / JSON rows)
+records = [
+    {"id": "TXN-1", "region": "East",  "amount": 4500},
+    {"id": "TXN-2", "region": "South", "amount": 6200},
+]
+total = sum(r["amount"] for r in records)
+print("Rows:", len(records), "| Total:", total)`}
+                  output={`East\nUnknown\nRows: 2 | Total: 10700`} />
+                <div className={`p-3 rounded-xl border text-xs ${c(dm)}`}>
+                  <strong>Data Analytics Bridge:</strong> A <em>list of dictionaries</em> mirrors JSON API payloads and SQL rows — and converts straight into a Pandas <code>DataFrame</code> on Day 14.
+                </div>
+              </div>
+              <div className="lg:col-span-6 flex flex-col min-h-0">
+                <NestedDictSVG darkMode={dm} />
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 12 */
+        {
+          title: "12. Dict Comprehensions & Sorting",
+          tag: "Dictionaries 11 of 11 • Expressive Python",
+          heading: "Dictionary Comprehensions & Sorting by Key or Value",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="dict_comp_sort.py"
+                code={`raw_sales = {"East": 120000, "North": 95000, "South": 140000, "West": 80000}
+
+# 1. Filter with dict comprehension
+high = {r: v for r, v in raw_sales.items() if v >= 100000}
+print("high:", high)
+
+# 2. Transform keys & values in one line
+scaled = {r.upper(): v // 1000 for r, v in raw_sales.items()}
+print("scaled (k):", scaled)
+
+# 3. Sort by key (alphabetical) & by value (descending)
+by_key = dict(sorted(raw_sales.items()))
+by_val = dict(sorted(raw_sales.items(), key=lambda item: item[1], reverse=True))
+print("by key:", by_key)
+print("by val:", by_val)`}
+                output={`high: {'East': 120000, 'South': 140000}\nscaled (k): {'EAST': 120, 'NORTH': 95, 'SOUTH': 140, 'WEST': 80}\nby key: {'East': 120000, 'North': 95000, 'South': 140000, 'West': 80000}\nby val: {'South': 140000, 'East': 120000, 'North': 95000, 'West': 80000}`} />
+              <div className="flex flex-col justify-center gap-3 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}>
+                  <strong className="text-sky-500 block mb-1">Comprehension Syntax</strong>
+                  <code className="text-xs sm:text-sm">&#123;key_expr: val_expr for k, v in d.items() if cond&#125;</code>
+                  <p className="text-xs opacity-85 mt-1">Replaces multi-line loop + empty dict initialization with a single readable expression.</p>
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <strong className="text-emerald-500 block mb-1">Why <code>dict(sorted(...))</code> Works</strong>
+                  <p className="text-xs opacity-85 mt-0.5"><code>sorted(d.items())</code> returns a sorted list of <code>(key, value)</code> tuples. Wrapping it in <code>dict(...)</code> rebuilds a dict in that exact order.</p>
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 13 */
+        {
+          title: "13. Sets: Fundamentals & Empty Trap",
+          tag: "Sets 1 of 7 • Unique Collections",
+          heading: "Sets {}: Unordered, Unique, Deduplicating Collections",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="set_basics.py"
+                code={`# Duplicates are discarded automatically
+regions = {"East", "North", "East", "South", "North"}
+print("Unique:", sorted(regions), "| len:", len(regions))
+
+# Deduplicate any list using set()
+raw_ids = ["ID-1", "ID-2", "ID-1", "ID-3", "ID-2"]
+dedup = sorted(set(raw_ids))
+print("Dedup:", dedup)
+
+# CRITICAL TRAP: {} creates a dict, NOT a set!
+print("type({}):", type({}))
+print("type(set()):", type(set()))`}
+                output={`Unique: ['East', 'North', 'South'] | len: 3\nDedup: ['ID-1', 'ID-2', 'ID-3']\ntype({}): <class 'dict'>\ntype(set()): <class 'set'>`}
+                error={`TypeError: 'set' object is not subscriptable  (for regions[0])`} />
+              <div className="flex flex-col justify-between gap-3 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-purple-500 flex-1 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-purple-400 mb-1.5">Core Set Properties</strong>
+                  <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm opacity-90">
+                    <li><strong>Unordered:</strong> no positional index or slicing (<code>s[0]</code> crashes)</li>
+                    <li><strong>Unique elements:</strong> duplicates are silently ignored</li>
+                    <li><strong>Mutable container:</strong> add/remove items freely</li>
+                    <li><strong>Hashable elements only:</strong> cannot put lists, dicts, or plain sets inside a set</li>
+                  </ul>
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-rose-500 flex-1 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-rose-400 mb-1">Empty Set Rule</strong>
+                  <p className="text-xs sm:text-sm opacity-90">Always write <code>empty = set()</code>. Writing <code>empty = &#123;&#125;</code> produces an empty <strong>dictionary</strong> (<code>&lt;class 'dict'&gt;</code>).</p>
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 14 */
+        {
+          title: "14. Hash Tables & Lookup Speed",
+          tag: "Sets 2 of 7 • Under the Hood",
+          heading: "Why Dict Keys & Set Lookups Are Fast (Hash Tables)",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <HashTableSVG darkMode={dm} />
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 shrink-0 text-xs sm:text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-rose-500 ${c(dm)}`}>
+                  <strong className="text-rose-400 block mb-1">List Scan — O(n)</strong>
+                  Checks element 0, 1, 2, ... one by one. In a 1,000,000-row list, a missing ID checks all 1,000,000 slots.
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <strong className="text-emerald-400 block mb-1">Dict / Set — O(1) avg</strong>
+                  <code>hash(x)</code> computes the memory slot directly — roughly constant lookup time regardless of collection size.
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 ${c(dm)}`}>
+                  <strong className="text-amber-400 block mb-1">Why Immutability Matters</strong>
+                  Hashable = fixed hash value. That is why <code>dict</code> keys and <code>set</code> elements must be immutable (<code>str</code>, <code>int</code>, <code>tuple</code>, <code>frozenset</code>).
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 15 */
+        {
+          title: "15. Set Mutating Methods & Traps",
+          tag: "Sets 3 of 7 • 6 Core Methods",
+          heading: "add(), update(), remove(), discard(), pop() & clear()",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="set_methods.py"
+                code={`s = {10, 20, 30}
+s.add(40)                 # single hashable item
+s.update([50, 60])        # multiple items from iterable
+print("add+update:", sorted(s))
+
+s.remove(20)              # raises KeyError if missing
+s.discard(999)            # safe: NO error if missing
+print("after:", sorted(s))
+
+# Two classic traps:
+t = set(); t.update("AB") # splits string into chars!
+print("update('AB'):", sorted(t))
+# s.add([1, 2])           # TypeError: unhashable type 'list'
+
+s.clear()                 # empties to set()`}
+                output={`add+update: [10, 20, 30, 40, 50, 60]\nafter: [10, 30, 40, 50, 60]\nupdate('AB'): ['A', 'B']`}
+                error={`KeyError: 999  (from s.remove(999))  |  TypeError (from s.add([1, 2]))`} />
+              <table className="w-full border-collapse text-xs sm:text-sm self-center">
+                <thead><tr><th className={`border p-2.5 text-left ${th(dm)}`}>Method</th><th className={`border p-2.5 text-left ${th(dm)}`}>Behavior</th><th className={`border p-2.5 text-left ${th(dm)}`}>Trap / Note</th></tr></thead>
+                <tbody>
+                  <tr><td className={`border p-2.5 font-mono text-purple-400 ${td(dm)}`}>add(x)</td><td className={`border p-2.5 ${td(dm)}`}>Inserts one element</td><td className={`border p-2.5 ${td(dm)}`}><code>x</code> must be hashable</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-purple-400 ${td(dm)}`}>update(it)</td><td className={`border p-2.5 ${td(dm)}`}>Inserts all items of <code>it</code></td><td className={`border p-2.5 ${td(dm)}`}>Strings split into letters</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>remove(x)</td><td className={`border p-2.5 ${td(dm)}`}>Removes <code>x</code></td><td className={`border p-2.5 ${td(dm)}`}><code>KeyError</code> if missing</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-emerald-400 ${td(dm)}`}>discard(x)</td><td className={`border p-2.5 ${td(dm)}`}>Removes <code>x</code> safely</td><td className={`border p-2.5 ${td(dm)}`}>No error if missing</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-purple-400 ${td(dm)}`}>pop()</td><td className={`border p-2.5 ${td(dm)}`}>Removes &amp; returns one item</td><td className={`border p-2.5 ${td(dm)}`}>Arbitrary order; error if empty</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>clear()</td><td className={`border p-2.5 ${td(dm)}`}>Removes every element</td><td className={`border p-2.5 ${td(dm)}`}>Leaves <code>set()</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+          )
+        },
+
+        /* SLIDE 16 */
+        {
+          title: "16. Set Algebra & Venn Diagrams",
+          tag: "Sets 4 of 7 • Notes PDF Figure 5",
+          heading: "Union (|), Intersection (&), Difference (-) & Symmetric Diff (^)",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <VennTrioSVG darkMode={dm} />
+              <CodeBlock darkMode={dm} label="set_algebra.py  (A = {10, 20, 30, 40},  B = {30, 40, 50, 60})"
+                code={`a = {10, 20, 30, 40}
+b = {30, 40, 50, 60}
+
+print("Union (a | b):",          sorted(a | b))   # a.union(b)
+print("Intersection (a & b):",   sorted(a & b))   # a.intersection(b)
+print("Difference (a - b):",     sorted(a - b))   # a.difference(b)
+print("Difference (b - a):",     sorted(b - a))   # b.difference(a)
+print("Symmetric Diff (a ^ b):", sorted(a ^ b))   # a.symmetric_difference(b)`}
+                output={`Union (a | b): [10, 20, 30, 40, 50, 60]\nIntersection (a & b): [30, 40]\nDifference (a - b): [10, 20]\nDifference (b - a): [50, 60]\nSymmetric Diff (a ^ b): [10, 20, 50, 60]`} />
+            </div>
+          )
+        },
+
+        /* SLIDE 17 */
+        {
+          title: "17. Interactive Venn Set Explorer",
+          tag: "Sets 5 of 7 • Live Projector Visualizer",
+          heading: "Interactive Venn Explorer (PDF Numbers & Q1/Q2 Clients)",
+          render: (dm) => <InteractiveVennExplorer darkMode={dm} />
+        },
+
+        /* SLIDE 18 */
+        {
+          title: "18. Set Relations & frozenset",
+          tag: "Sets 6 of 7 • Comparisons & Immutable Sets",
+          heading: "issubset, issuperset, isdisjoint, In-Place Ops & frozenset",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="set_relations_frozenset.py"
+                code={`core    = {"East", "North"}
+all_reg = {"East", "North", "South", "West"}
+other   = {"Central"}
+
+print("issubset:",   core.issubset(all_reg), "| <=:", core <= all_reg)
+print("issuperset:", all_reg.issuperset(core), "| >=:", all_reg >= core)
+print("isdisjoint:", core.isdisjoint(other))   # zero overlap?
+
+# In-place set update operators
+st = {1, 2}; st |= {2, 3}; st &= {2, 3, 4}; st -= {3}
+print("after |=, &=, -=:", sorted(st))
+
+# frozenset: immutable set — usable as a dict key!
+fz = frozenset(["East", "North"])
+zone_map = {fz: 215000}
+print("zone lookup:", zone_map[frozenset(["North", "East"])])`}
+                output={`issubset: True | <=: True\nissuperset: True | >=: True\nisdisjoint: True\nafter |=, &=, -=: [2]\nzone lookup: 215000`} />
+              <div className="flex flex-col justify-center gap-3 text-sm">
+                <table className="w-full border-collapse text-xs sm:text-sm">
+                  <thead><tr><th className={`border p-2.5 text-left ${th(dm)}`}>Check</th><th className={`border p-2.5 text-center ${th(dm)}`}>Op</th><th className={`border p-2.5 text-left ${th(dm)}`}>True When...</th></tr></thead>
+                  <tbody>
+                    <tr><td className={`border p-2.5 font-mono text-purple-400 ${td(dm)}`}>A.issubset(B)</td><td className={`border p-2.5 text-center font-mono ${td(dm)}`}>&lt;=</td><td className={`border p-2.5 ${td(dm)}`}>All items of A are in B</td></tr>
+                    <tr><td className={`border p-2.5 font-mono text-purple-400 ${td(dm)}`}>A.issuperset(B)</td><td className={`border p-2.5 text-center font-mono ${td(dm)}`}>&gt;=</td><td className={`border p-2.5 ${td(dm)}`}>A contains all items of B</td></tr>
+                    <tr><td className={`border p-2.5 font-mono text-purple-400 ${td(dm)}`}>A.isdisjoint(B)</td><td className={`border p-2.5 text-center font-mono ${td(dm)}`}>—</td><td className={`border p-2.5 ${td(dm)}`}>A and B share 0 elements</td></tr>
+                  </tbody>
+                </table>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 text-xs sm:text-sm ${c(dm)}`}>
+                  <strong className="text-sky-500 block mb-1">Why <code>frozenset</code> Exists</strong>
+                  Regular <code>set</code> objects are mutable so they cannot be dict keys or nested inside another set. <code>frozenset()</code> locks the elements, making it hashable and order-independent.
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 19 */
+        {
+          title: "19. Set Comprehensions & Analytics Uses",
+          tag: "Sets 7 of 7 • Conceptual Patterns",
+          heading: "Set Comprehensions & Schema / Cohort Comparisons",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="set_analytics_patterns.py"
+                code={`# 1. Set comprehension (deduplicate + clean in 1 line)
+raw_tags = ["  east ", "NORTH", "East", "south  "]
+clean_tags = {t.strip().title() for t in raw_tags}
+print("Clean tags:", sorted(clean_tags))
+
+# 2. Schema validation: detect missing dataset columns
+required = {"id", "date", "region", "amount"}
+actual   = {"id", "date", "amount"}
+print("Missing:", required - actual)
+print("Unexpected:", actual - required)
+
+# 3. Period comparison (cohort retention / churn)
+q1 = {"CUST-101", "CUST-102", "CUST-103"}
+q2 = {"CUST-102", "CUST-103", "CUST-104"}
+print("Retained:", sorted(q1 & q2), "| Churned:", sorted(q1 - q2), "| New:", sorted(q2 - q1))`}
+                output={`Clean tags: ['East', 'North', 'South']\nMissing: {'region'}\nUnexpected: set()\nRetained: ['CUST-102', 'CUST-103'] | Churned: ['CUST-101'] | New: ['CUST-104']`} />
+              <div className="grid grid-cols-2 gap-3 text-xs sm:text-sm content-stretch">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-sky-500 mb-1">Unique Entity Count</strong>
+                  <span className="opacity-85"><code>len(set(ids))</code> measures distinct customers, regions, or SKUs (similar to SQL <code>COUNT(DISTINCT)</code>).</span>
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-emerald-500 mb-1">Schema Drift Check</strong>
+                  <span className="opacity-85"><code>required - actual</code> instantly flags missing columns before loading raw CSV pipelines.</span>
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-amber-400 mb-1">Churn &amp; Acquisition</strong>
+                  <span className="opacity-85">Compare two periods: <code>q1 &amp; q2</code> = retained, <code>q1 - q2</code> = churned, <code>q2 - q1</code> = new.</span>
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-purple-500 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-purple-400 mb-1">Fast Filtering</strong>
+                  <span className="opacity-85">Convert exclusion lists to a <code>set</code> once for average <code>O(1)</code> membership tests inside loops.</span>
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 20 */
+        {
+          title: "20. Master 4-Collection Comparison",
+          tag: "Synthesis 1 of 3 • Notes PDF Section 8.4 Expanded",
+          heading: "List vs. Tuple vs. Set vs. Dictionary (+ Selection Guide)",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <table className="w-full border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr>
+                    <th className={`border p-2 text-left ${th(dm)}`}>Property</th>
+                    <th className={`border p-2 text-left ${th(dm)}`}>List</th>
+                    <th className={`border p-2 text-left ${th(dm)}`}>Tuple</th>
+                    <th className={`border p-2 text-left ${th(dm)}`}>Set</th>
+                    <th className={`border p-2 text-left ${th(dm)}`}>Dictionary</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td className={`border p-2 font-semibold ${td(dm)}`}>Syntax / Empty</td><td className={`border p-2 font-mono text-xs ${td(dm)}`}>[1, 2] / []</td><td className={`border p-2 font-mono text-xs ${td(dm)}`}>(1,) / ()</td><td className={`border p-2 font-mono text-xs ${td(dm)}`}>&#123;1, 2&#125; / set()</td><td className={`border p-2 font-mono text-xs ${td(dm)}`}>&#123;"a": 1&#125; / &#123;&#125;</td></tr>
+                  <tr><td className={`border p-2 font-semibold ${td(dm)}`}>Mutability</td><td className={`border p-2 text-emerald-400 font-semibold ${td(dm)}`}>Mutable</td><td className={`border p-2 text-rose-400 font-semibold ${td(dm)}`}>Immutable</td><td className={`border p-2 text-emerald-400 font-semibold ${td(dm)}`}>Mutable</td><td className={`border p-2 text-emerald-400 font-semibold ${td(dm)}`}>Mutable</td></tr>
+                  <tr><td className={`border p-2 font-semibold ${td(dm)}`}>Ordering</td><td className={`border p-2 ${td(dm)}`}>Ordered</td><td className={`border p-2 ${td(dm)}`}>Ordered</td><td className={`border p-2 text-rose-400 ${td(dm)}`}>Unordered</td><td className={`border p-2 ${td(dm)}`}>Insertion (3.7+)</td></tr>
+                  <tr><td className={`border p-2 font-semibold ${td(dm)}`}>Duplicates</td><td className={`border p-2 ${td(dm)}`}>Allowed</td><td className={`border p-2 ${td(dm)}`}>Allowed</td><td className={`border p-2 text-rose-400 ${td(dm)}`}>Not Allowed</td><td className={`border p-2 ${td(dm)}`}>Unique Keys Only</td></tr>
+                  <tr><td className={`border p-2 font-semibold ${td(dm)}`}>Indexing / Access</td><td className={`border p-2 ${td(dm)}`}>Position [i]</td><td className={`border p-2 ${td(dm)}`}>Position [i]</td><td className={`border p-2 text-rose-400 ${td(dm)}`}>No indexing</td><td className={`border p-2 ${td(dm)}`}>By Key [k]</td></tr>
+                  <tr><td className={`border p-2 font-semibold ${td(dm)}`}>Lookup (avg)</td><td className={`border p-2 font-mono ${td(dm)}`}>O(n) scan</td><td className={`border p-2 font-mono ${td(dm)}`}>O(n) scan</td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>O(1) hash</td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>O(1) hash</td></tr>
+                  <tr><td className={`border p-2 font-semibold ${td(dm)}`}>Analytics Role</td><td className={`border p-2 ${td(dm)}`}>Sales series, rows</td><td className={`border p-2 ${td(dm)}`}>Fixed targets, coords</td><td className={`border p-2 ${td(dm)}`}>Distinct IDs, cohorts</td><td className={`border p-2 ${td(dm)}`}>Records, mappings</td></tr>
+                </tbody>
+              </table>
+              <CollectionDecisionSVG darkMode={dm} />
+            </div>
+          )
+        },
+
+        /* SLIDE 21 */
+        {
+          title: "21. 8 Common Pitfalls & Fixes",
+          tag: "Synthesis 2 of 3 • Debugging Reference",
+          heading: "8 Frequent Dictionary & Set Mistakes to Avoid",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+              <div className="lg:col-span-7 flex flex-col min-h-0">
+                <table className="w-full border-collapse text-xs h-full">
+                  <thead><tr><th className={`border p-2 text-left ${th(dm)}`}>Pitfall</th><th className={`border p-2 text-left ${th(dm)}`}>Result / Error</th><th className={`border p-2 text-left ${th(dm)}`}>Safe Fix</th></tr></thead>
+                  <tbody>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>1. d["missing"]</td><td className={`border p-2 ${td(dm)}`}><code>KeyError</code> crash</td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>d.get("missing", None)</td></tr>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>2. &#123;[1,2]: "x"&#125;</td><td className={`border p-2 ${td(dm)}`}><code>TypeError</code> unhashable</td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>Use tuple (1, 2)</td></tr>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>3. b = a (copying)</td><td className={`border p-2 ${td(dm)}`}>Both mutate together</td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>b = a.copy()</td></tr>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>4. del d[k] in loop</td><td className={`border p-2 ${td(dm)}`}><code>RuntimeError</code></td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>for k in list(d.keys()):</td></tr>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>5. empty = &#123;&#125;</td><td className={`border p-2 ${td(dm)}`}>Creates dict, not set</td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>empty = set()</td></tr>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>6. s.remove(x)</td><td className={`border p-2 ${td(dm)}`}><code>KeyError</code> if absent</td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>s.discard(x)</td></tr>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>7. val in d</td><td className={`border p-2 ${td(dm)}`}>Checks keys, not values</td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>val in d.values()</td></tr>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>8. s.update("AB")</td><td className={`border p-2 ${td(dm)}`}>Splits into 'A', 'B'</td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>s.add("AB") / ["AB"]</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div className="lg:col-span-5 flex flex-col gap-3 justify-between">
+                <CodeBlock darkMode={dm} grow={true} label="in_checks_keys_not_values.py"
+                  code={`t_mut = {"a": 1, "b": 2}
+print("'a' in t_mut:", "a" in t_mut)
+print("1 in t_mut:",   1 in t_mut)
+print("1 in values:",  1 in t_mut.values())`}
+                  output={`'a' in t_mut: True\n1 in t_mut: False\n1 in values: True`} />
+                <CodeBlock darkMode={dm} grow={true} label="duplicate_key_silent_overwrite.py"
+                  code={`dup = {"region": "East", "region": "North"}
+print(dup)   # 'East' silently overwritten!`}
+                  output={`{'region': 'North'}`} />
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 22 */
+        {
+          title: "22. Cheat Sheet, Interview Q&As & Day 9",
+          tag: "Synthesis 3 of 3 • Complete Wrap-Up",
+          heading: "Method Cheat Sheet, 8 Interview Q&As & Day 9 Preview",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+              <div className="lg:col-span-8 flex flex-col gap-2.5 justify-between">
+                <div className="text-[11px] font-mono font-bold text-sky-500 uppercase">Key Day 8 Interview Questions (Notes PDF)</div>
+                <table className="w-full border-collapse text-xs flex-1">
+                  <thead><tr><th className={`border p-2 text-left ${th(dm)}`}>Question</th><th className={`border p-2 text-left ${th(dm)}`}>Concise Answer</th></tr></thead>
+                  <tbody>
+                    <tr><td className={`border p-1.5 px-2.5 font-semibold ${td(dm)}`}>1. How to create an empty set?</td><td className={`border p-1.5 px-2.5 font-mono ${td(dm)}`}>set()  # &#123;&#125; creates a dict</td></tr>
+                    <tr><td className={`border p-1.5 px-2.5 font-semibold ${td(dm)}`}>2. remove() vs discard() in sets?</td><td className={`border p-1.5 px-2.5 ${td(dm)}`}><code>remove()</code> raises <code>KeyError</code>; <code>discard()</code> stays silent.</td></tr>
+                    <tr><td className={`border p-1.5 px-2.5 font-semibold ${td(dm)}`}>3. What does dict.get(k, def) do?</td><td className={`border p-1.5 px-2.5 ${td(dm)}`}>Safe lookup returning <code>None</code>/<code>def</code> if missing.</td></tr>
+                    <tr><td className={`border p-1.5 px-2.5 font-semibold ${td(dm)}`}>4. Can a list be a dict key / set item?</td><td className={`border p-1.5 px-2.5 ${td(dm)}`}>No — must be immutable &amp; hashable (use <code>tuple</code> / <code>frozenset</code>).</td></tr>
+                    <tr><td className={`border p-1.5 px-2.5 font-semibold ${td(dm)}`}>5. What happens on duplicate dict keys?</td><td className={`border p-1.5 px-2.5 ${td(dm)}`}>Later value silently overwrites earlier value.</td></tr>
+                    <tr><td className={`border p-1.5 px-2.5 font-semibold ${td(dm)}`}>6. Difference between d.update() and d1 | d2?</td><td className={`border p-1.5 px-2.5 ${td(dm)}`}><code>update()</code> mutates in place; <code>|</code> returns a new dict.</td></tr>
+                    <tr><td className={`border p-1.5 px-2.5 font-semibold ${td(dm)}`}>7. What is a dict view object?</td><td className={`border p-1.5 px-2.5 ${td(dm)}`}>Dynamic window reflecting live dict changes (<code>keys/values/items</code>).</td></tr>
+                    <tr><td className={`border p-1.5 px-2.5 font-semibold ${td(dm)}`}>8. Why are dict/set lookups fast?</td><td className={`border p-1.5 px-2.5 ${td(dm)}`}>Hash tables compute slot position in average <code>O(1)</code> time.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="lg:col-span-4 flex flex-col justify-between gap-3">
+                <div className={`p-3.5 rounded-xl border text-[11px] font-mono leading-relaxed ${c(dm)}`}>
+                  <div className="text-amber-400 font-bold uppercase mb-1">11 Dict Methods</div>
+                  keys &bull; values &bull; items &bull; get &bull; setdefault &bull; fromkeys &bull; update &bull; pop &bull; popitem &bull; copy &bull; clear
+                  <div className="text-purple-400 font-bold uppercase mt-2.5 mb-1">Set Methods &amp; Ops</div>
+                  add &bull; update &bull; remove &bull; discard &bull; pop &bull; clear &bull; union (<code>|</code>) &bull; intersection (<code>&amp;</code>) &bull; difference (<code>-</code>) &bull; symmetric_difference (<code>^</code>) &bull; issubset &bull; issuperset &bull; isdisjoint &bull; frozenset
+                </div>
+                <div className={`p-5 rounded-xl border border-l-4 border-l-emerald-500 flex-1 flex flex-col justify-center gap-2 ${c(dm)}`}>
+                  <div className="font-mono font-bold text-emerald-500 text-xs uppercase tracking-wider">Next: Day 9</div>
+                  <p className="font-mono text-sm text-emerald-400">09_functions.ipynb</p>
+                  <p className="text-xs opacity-90"><strong>Theory:</strong> Functions, parameters, arguments (<code>*args</code>, <code>**kwargs</code>), <code>return</code> vs <code>print</code>, scope, lambda &amp; recursion.</p>
+                </div>
+              </div>
+            </div>
+          )
+        }
+      ];
+
+      return <DeckShell slides={slides} brandLabel="DAY 8 • DICTIONARIES & SETS" footerText="Data Analytics Using Python & Power BI • Day 8 (Detailed Theory)" />;
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<Day8App />);
+  </script>
+</body>
+</html>

@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 7: Lists & Tuples — Minimal Classroom Deck</title>
+  <!-- Modern Stack via CDN: Tailwind CSS, React 18.3.1, Babel 7.29.9, D3.js 7.9.2 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'],
+            mono: ['Consolas', 'JetBrains Mono', 'Courier New', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.9/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.2/d3.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    .code-pre { font-family: Consolas, 'Courier New', monospace; tab-size: 4; line-height: 1.5; }
+    .mono-num { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    /* =========================================================================
+       EXACT PYTHON SLICE HELPER FOR LISTS & TUPLES
+       ========================================================================= */
+    function computeSeqSlice(items, startStr, stopStr, stepStr) {
+      const len = items.length;
+      const step = stepStr === "" ? 1 : parseInt(stepStr, 10);
+      if (isNaN(step) || step === 0) return { error: "ValueError: slice step cannot be zero", indices: [], result: [] };
+      let start, stop;
+      if (startStr === "") start = step > 0 ? 0 : len - 1;
+      else {
+        start = parseInt(startStr, 10);
+        if (isNaN(start)) return { error: "Invalid start index", indices: [], result: [] };
+        if (start < 0) start += len;
+        start = step > 0 ? Math.max(0, Math.min(start, len)) : Math.max(-1, Math.min(start, len - 1));
+      }
+      if (stopStr === "") stop = step > 0 ? len : -1;
+      else {
+        stop = parseInt(stopStr, 10);
+        if (isNaN(stop)) return { error: "Invalid stop index", indices: [], result: [] };
+        if (stop < 0) stop += len;
+        stop = step > 0 ? Math.max(0, Math.min(stop, len)) : Math.max(-1, Math.min(stop, len - 1));
+      }
+      const indices = [];
+      if (step > 0) for (let i = start; i < stop; i += step) indices.push(i);
+      else for (let i = start; i > stop; i += step) indices.push(i);
+      return { error: null, indices, result: indices.map(i => items[i]) };
+    }
+
+    /* =========================================================================
+       RESPONSIVE D3.JS v7.9.2 BAR CHART
+       ========================================================================= */
+    function MiniBarChart({ data, title, suffix = "", className = "", darkMode }) {
+      const svgRef = useRef(null);
+      useEffect(() => {
+        if (!svgRef.current || !window.d3) return;
+        const svg = d3.select(svgRef.current);
+        svg.selectAll("*").remove();
+        const width = 480, height = 250;
+        const margin = { top: 24, right: 16, bottom: 34, left: 44 };
+        const iw = width - margin.left - margin.right;
+        const ih = height - margin.top - margin.bottom;
+        const g = svg.attr("viewBox", `0 0 ${width} ${height}`)
+          .attr("preserveAspectRatio", "xMidYMid meet")
+          .append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+        const x = d3.scaleBand().domain(data.map(d => d.label)).range([0, iw]).padding(0.32);
+        const y = d3.scaleLinear().domain([0, (d3.max(data, d => d.value) || 10) * 1.25]).range([ih, 0]);
+        const axisCol = darkMode ? "#94a3b8" : "#475569";
+        const gridCol = darkMode ? "#1e293b" : "#e2e8f0";
+        const valCol = darkMode ? "#f8fafc" : "#0f172a";
+
+        g.append("g").call(d3.axisLeft(y).ticks(4).tickSize(-iw).tickFormat("")).selectAll("line").attr("stroke", gridCol);
+        g.selectAll(".domain").remove();
+        g.append("g").attr("transform", `translate(0,${ih})`).call(d3.axisBottom(x))
+          .selectAll("text").attr("fill", axisCol).style("font-size", "11.5px").style("font-weight", "600");
+        g.append("g").call(d3.axisLeft(y).ticks(4))
+          .selectAll("text").attr("fill", axisCol).style("font-size", "11px");
+        g.selectAll("rect").data(data).enter().append("rect")
+          .attr("x", d => x(d.label)).attr("width", x.bandwidth())
+          .attr("y", d => y(d.value)).attr("height", d => ih - y(d.value))
+          .attr("rx", 5).attr("fill", d => d.color || "#38bdf8");
+        g.selectAll(".lbl").data(data).enter().append("text")
+          .attr("x", d => x(d.label) + x.bandwidth() / 2).attr("y", d => y(d.value) - 6)
+          .attr("text-anchor", "middle").attr("fill", valCol).style("font-size", "12px").style("font-weight", "700")
+          .text(d => `${d.value}${suffix}`);
+      }, [data, suffix, darkMode]);
+
+      return (
+        <div className={`rounded-xl border p-4 flex flex-col min-h-0 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"} ${className}`}>
+          {title && <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-1.5 shrink-0">{title}</div>}
+          <div className="flex-1 flex items-center justify-center min-h-0">
+            <svg ref={svgRef} className="w-full h-full max-h-[320px] block" />
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       CODE BLOCK WITH 1-CLICK COPY
+       ========================================================================= */
+    function CodeBlock({ label, code, output, error, grow = false, darkMode }) {
+      const [copied, setCopied] = useState(false);
+      const copy = () => {
+        navigator.clipboard.writeText(code);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1200);
+      };
+      return (
+        <div className={`flex flex-col gap-2 min-h-0 ${grow ? "h-full" : ""}`}>
+          <div className={`rounded-xl border border-slate-800 overflow-hidden bg-slate-950 flex flex-col ${grow ? "flex-1" : ""}`}>
+            <div className="flex items-center justify-between px-3.5 py-1.5 bg-slate-900/90 border-b border-slate-800 text-[11px] font-mono text-slate-400 shrink-0">
+              <span>{label || "python"}</span>
+              <button onClick={copy} className="px-2 py-0.5 rounded bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-sky-400 font-semibold">
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <pre className={`code-pre p-3.5 text-xs sm:text-[13.5px] text-slate-100 overflow-x-auto m-0 ${grow ? "flex-1 flex flex-col justify-center" : ""}`}>{code}</pre>
+          </div>
+          {output && (
+            <div className={`rounded-xl border px-3.5 py-2 font-mono text-xs whitespace-pre-wrap shrink-0 ${
+              darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900"
+            }`}>
+              <span className="font-bold opacity-75">OUT: </span>{output}
+            </div>
+          )}
+          {error && (
+            <div className={`rounded-xl border px-3.5 py-2 font-mono text-xs whitespace-pre-wrap shrink-0 ${
+              darkMode ? "border-rose-900/70 bg-rose-950/30 text-rose-300" : "border-rose-300 bg-rose-50 text-rose-900"
+            }`}>
+              <span className="font-bold opacity-75">ERR: </span>{error}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       SVG: POSITIVE & NEGATIVE INDEXING FOR A LIST
+       ========================================================================= */
+    function SeqIndexSVG({ darkMode }) {
+      const items = [1200, 1500, 900, 1800, 2100];
+      const txt = darkMode ? "#f8fafc" : "#0f172a";
+      const box = darkMode ? "#0c4a6e" : "#e0f2fe";
+      return (
+        <div className={`rounded-xl border p-4 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"}`}>
+          <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-2">
+            Positive &amp; Negative Indexing: nums = [1200, 1500, 900, 1800, 2100]
+          </div>
+          <svg viewBox="0 0 720 148" className="w-full block" style={{ maxHeight: "152px" }}>
+            <text x="16" y="30" fill="#34d399" fontSize="13.5" fontWeight="700" fontFamily="Consolas, monospace">Positive:</text>
+            <text x="16" y="82" fill={txt} fontSize="13.5" fontWeight="700" fontFamily="Consolas, monospace">Element:</text>
+            <text x="16" y="132" fill="#fbbf24" fontSize="13.5" fontWeight="700" fontFamily="Consolas, monospace">Negative:</text>
+            {items.map((val, i) => {
+              const x = 128 + i * 114;
+              return (
+                <g key={i}>
+                  <text x={x + 48} y="30" textAnchor="middle" fill="#34d399" fontSize="16" fontWeight="700" fontFamily="Consolas, monospace">{i}</text>
+                  <rect x={x} y="46" width="96" height="54" rx="8" fill={box} stroke="#38bdf8" strokeWidth="2" />
+                  <text x={x + 48} y="80" textAnchor="middle" fill={txt} fontSize="19" fontWeight="800" fontFamily="Consolas, monospace">{val}</text>
+                  <text x={x + 48} y="132" textAnchor="middle" fill="#fbbf24" fontSize="16" fontWeight="700" fontFamily="Consolas, monospace">{i - 5}</text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       INTERACTIVE SEQUENCE SLICE EXPLORER (LISTS & TUPLES)
+       ========================================================================= */
+    function SeqSliceExplorer({ darkMode }) {
+      const presets = [
+        { label: "sales [1200..2100]", kind: "list", items: ["1200", "1500", "900", "1800", "2100"], a: "1", b: "4", c: "" },
+        { label: "Reverse [::-1]", kind: "list", items: ["1200", "1500", "900", "1800", "2100"], a: "", b: "", c: "-1" },
+        { label: "regions tuple", kind: "tuple", items: ['"East"', '"North"', '"South"', '"West"'], a: "0", b: "2", c: "" },
+        { label: "Step 2 [::2]", kind: "list", items: ["1200", "1500", "900", "1800", "2100"], a: "", b: "", c: "2" },
+      ];
+
+      const [presetIdx, setPresetIdx] = useState(0);
+      const [startStr, setStartStr] = useState("1");
+      const [stopStr, setStopStr] = useState("4");
+      const [stepStr, setStepStr] = useState("");
+
+      const active = presets[presetIdx];
+      const res = computeSeqSlice(active.items, startStr, stopStr, stepStr);
+      const hitSet = new Set(res.indices);
+      const openB = active.kind === "list" ? "[" : "(";
+      const closeB = active.kind === "list" ? "]" : ")";
+      const expr = `seq[${startStr}:${stopStr}${stepStr !== "" ? ":" + stepStr : ""}]`;
+
+      const inp = darkMode ? "bg-slate-950 border-slate-800 text-slate-100" : "bg-white border-slate-300 text-slate-900";
+      const box = darkMode ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+
+      return (
+        <div className="flex flex-col gap-3.5 h-full justify-between">
+          <div className={`rounded-xl border p-3.5 flex flex-col gap-2.5 text-xs font-mono ${box}`}>
+            <div className="flex flex-wrap gap-1.5">
+              {presets.map((p, idx) => (
+                <button key={p.label}
+                  onClick={() => { setPresetIdx(idx); setStartStr(p.a); setStopStr(p.b); setStepStr(p.c); }}
+                  className={`px-2.5 py-1 rounded border ${presetIdx === idx ? "bg-sky-500 text-slate-950 border-sky-500 font-bold" : inp}`}>
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
+              <div><label className="opacity-70 block mb-1">start</label><input value={startStr} placeholder="auto" onChange={e => setStartStr(e.target.value)} className={`w-full px-2.5 py-1.5 rounded border ${inp}`} /></div>
+              <div><label className="opacity-70 block mb-1">stop (excl.)</label><input value={stopStr} placeholder="auto" onChange={e => setStopStr(e.target.value)} className={`w-full px-2.5 py-1.5 rounded border ${inp}`} /></div>
+              <div><label className="opacity-70 block mb-1">step</label><input value={stepStr} placeholder="1" onChange={e => setStepStr(e.target.value)} className={`w-full px-2.5 py-1.5 rounded border ${inp}`} /></div>
+            </div>
+          </div>
+
+          <div className={`rounded-xl border p-4 overflow-x-auto ${box}`}>
+            <div className="text-[11px] font-mono opacity-70 mb-2">
+              Type: <strong className="text-sky-400">{active.kind}</strong> &nbsp;|&nbsp; Highlighted boxes are included in the slice
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              {active.items.map((item, i) => {
+                const on = hitSet.has(i);
+                return (
+                  <div key={i} className={`flex flex-col items-center justify-between px-4 py-2 min-w-[92px] rounded-lg border font-mono ${
+                    on ? "bg-emerald-500/20 border-emerald-500 text-emerald-300" : darkMode ? "bg-slate-900 border-slate-800 text-slate-400" : "bg-white border-slate-300 text-slate-500"
+                  }`}>
+                    <span className="text-[11px] text-emerald-400 font-bold">{i}</span>
+                    <span className={`text-base font-extrabold my-1 ${on ? (darkMode ? "text-white" : "text-emerald-900") : ""}`}>{item}</span>
+                    <span className="text-[11px] text-amber-400 font-bold">{i - active.items.length}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className={`rounded-xl border p-4 font-mono text-sm flex flex-wrap items-center justify-between gap-2 ${
+            res.error
+              ? (darkMode ? "border-rose-900/70 bg-rose-950/30 text-rose-300" : "border-rose-300 bg-rose-50 text-rose-900")
+              : (darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900")
+          }`}>
+            <span>Expression: <strong className="text-sky-400">{expr}</strong></span>
+            <span>{res.error ? res.error : <>Result: <strong>{openB}{res.result.join(", ")}{closeB}</strong> (len = {res.result.length})</>}</span>
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       FULL-VIEWPORT SPACE-EFFICIENT SLIDE DECK SHELL
+       ========================================================================= */
+    function DeckShell({ slides, brandLabel, footerText }) {
+      const [current, setCurrent] = useState(0);
+      const [darkMode, setDarkMode] = useState(true);
+      const [editMode, setEditMode] = useState(false);
+
+      useEffect(() => {
+        document.documentElement.classList.toggle("dark", darkMode);
+        document.body.className = darkMode ? "bg-slate-950 text-slate-100" : "bg-slate-100 text-slate-900";
+      }, [darkMode]);
+
+      useEffect(() => {
+        const onKey = (e) => {
+          if (editMode || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+          if (e.key === 'ArrowRight' || e.key === 'PageDown') setCurrent(c => Math.min(c + 1, slides.length - 1));
+          if (e.key === 'ArrowLeft' || e.key === 'PageUp') setCurrent(c => Math.max(c - 1, 0));
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+      }, [editMode, slides.length]);
+
+      const fullScreen = () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+        else document.exitFullscreen();
+      };
+
+      const slide = slides[current];
+      const pct = ((current + 1) / slides.length) * 100;
+      const btnBase = darkMode
+        ? "bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-800"
+        : "bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300";
+
+      return (
+        <div className="h-screen flex flex-col">
+          <header className={`flex flex-wrap items-center justify-between gap-2 px-5 py-2 border-b text-xs shrink-0 ${
+            darkMode ? "bg-slate-950 border-slate-800" : "bg-white border-slate-200"
+          }`}>
+            <span className="font-mono font-bold text-sky-500 tracking-wide text-sm">{brandLabel}</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select value={current} onChange={e => setCurrent(Number(e.target.value))} className={`px-2.5 py-1 rounded border text-xs font-medium ${btnBase}`}>
+                {slides.map((s, i) => <option key={i} value={i}>{s.title}</option>)}
+              </select>
+              <span className="font-mono opacity-60 px-1.5">{current + 1}/{slides.length}</span>
+              <button onClick={() => setCurrent(c => Math.max(0, c - 1))} disabled={current === 0} className={`px-2.5 py-1 rounded border disabled:opacity-30 ${btnBase}`}>&#8592;</button>
+              <button onClick={() => setCurrent(c => Math.min(slides.length - 1, c + 1))} disabled={current === slides.length - 1} className="px-2.5 py-1 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold disabled:opacity-30">&#8594;</button>
+              <button onClick={() => setDarkMode(d => !d)} className={`px-2.5 py-1 rounded border ${btnBase}`}>{darkMode ? "Light" : "Dark"}</button>
+              <button onClick={() => setEditMode(m => !m)} className={`px-2.5 py-1 rounded border ${editMode ? "bg-amber-400 text-slate-950 border-amber-400 font-bold" : btnBase}`}>{editMode ? "Edit ON" : "Edit"}</button>
+              <button onClick={fullScreen} className={`px-2.5 py-1 rounded border ${btnBase}`}>F11</button>
+            </div>
+          </header>
+
+          <div className={`w-full h-1 shrink-0 ${darkMode ? "bg-slate-800" : "bg-slate-200"}`}>
+            <div className="h-full bg-sky-500" style={{ width: `${pct}%` }} />
+          </div>
+
+          <main className="flex-1 min-h-0 flex p-3 sm:p-4 overflow-hidden">
+            <div contentEditable={editMode} suppressContentEditableWarning={true}
+              className={`w-full max-w-[1600px] mx-auto h-full rounded-xl border px-6 sm:px-9 py-4 flex flex-col overflow-hidden ${
+                darkMode ? "bg-slate-900/90 border-slate-800" : "bg-white border-slate-200 shadow-sm"
+              }`}>
+              <div className={`shrink-0 pb-2.5 mb-3.5 border-b ${darkMode ? "border-slate-800/80" : "border-slate-200"}`}>
+                <div className="text-[11px] font-mono uppercase tracking-widest text-sky-500 font-semibold mb-0.5">{slide.tag}</div>
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight">{slide.heading}</h2>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col">
+                <div className="flex-1 flex flex-col justify-center min-h-fit">
+                  {slide.render(darkMode)}
+                </div>
+              </div>
+              <footer className={`shrink-0 flex justify-between items-center text-[11px] font-mono opacity-60 border-t pt-2 mt-3 ${darkMode ? "border-slate-800" : "border-slate-200"}`}>
+                <span>{footerText}</span>
+                <span>Slide {current + 1} of {slides.length}</span>
+              </footer>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       DAY 7: THEORY ONLY (LISTS & TUPLES — 13 MINIMAL, FULL-VIEWPORT SLIDES)
+       ========================================================================= */
+    function Day7App() {
+      const c = (dm) => dm ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+      const th = (dm) => dm ? "bg-slate-800 text-sky-400 border-slate-700" : "bg-slate-100 text-sky-800 border-slate-300";
+      const td = (dm) => dm ? "border-slate-800" : "border-slate-200";
+
+      const slides = [
+        {
+          title: "01. Overview & Theory Plan",
+          tag: "Day 7 • 07_lists_and_tuples.ipynb • Theory Deck",
+          heading: "Lists & Tuples: Operations, Indexing & Slicing",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+              <div className="lg:col-span-7 flex flex-col justify-between gap-3">
+                <div className="grid grid-cols-2 gap-3 flex-1">
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-sky-500 text-sm sm:text-base">1. Lists &amp; Mutability</strong>
+                    <p className="text-xs sm:text-sm opacity-80 mt-0.5">Ordered, changeable <code>[]</code> sequences</p>
+                  </div>
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-emerald-500 text-sm sm:text-base">2. Indexing &amp; Slicing</strong>
+                    <p className="text-xs sm:text-sm opacity-80 mt-0.5"><code>0..n-1</code>, <code>-1..-n</code>, <code>[start:stop:step]</code></p>
+                  </div>
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-amber-500 text-sm sm:text-base">3. 11 List Methods</strong>
+                    <p className="text-xs sm:text-sm opacity-80 mt-0.5">Add, remove, sort, search &amp; copy</p>
+                  </div>
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-purple-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-purple-400 text-sm sm:text-base">4. Tuples &amp; Comparison</strong>
+                    <p className="text-xs sm:text-sm opacity-80 mt-0.5">Immutability, packing/unpacking &amp; list vs tuple</p>
+                  </div>
+                </div>
+                <div className={`px-4 py-2.5 rounded-lg border font-mono text-xs ${c(dm)}`}>
+                  <strong>Syllabus Focus:</strong> Lists and tuples: operations, indexing and slicing &bull; <strong>Note:</strong> Theory &amp; demos only
+                </div>
+              </div>
+              <MiniBarChart darkMode={dm} title="List Methods by Group (Total: 11)" className="lg:col-span-5"
+                data={[
+                  { label: "Add (3)", value: 3, color: "#38bdf8" },
+                  { label: "Remove (3)", value: 3, color: "#fb7185" },
+                  { label: "Order (2)", value: 2, color: "#fbbf24" },
+                  { label: "Search (2)", value: 2, color: "#a78bfa" },
+                  { label: "Copy (1)", value: 1, color: "#34d399" }
+                ]} />
+            </div>
+          )
+        },
+        {
+          title: "02. Lists: Basics & Mutability",
+          tag: "Lists • Concept 1",
+          heading: "What Is a List? Ordered, Mutable Collections []",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="list_basics.py"
+                code={`# Homogeneous list (same data type)
+sales = [1200, 1500, 900, 1800]
+
+# Heterogeneous list (mixed data types)
+record = ["REC-101", "East", 4500.5, True]
+
+print("sales:", sales, type(sales))
+print("record:", record)
+
+# Mutability: update element in place!
+sales[2] = 1100
+print("Updated sales:", sales)`}
+                output={`sales: [1200, 1500, 900, 1800] <class 'list'>\nrecord: ['REC-101', 'East', 4500.5, True]\nUpdated sales: [1200, 1500, 1100, 1800]`} />
+              <div className="flex flex-col justify-between gap-3 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 flex-1 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-sky-500 mb-1">Key Properties</strong>
+                  <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm opacity-90">
+                    <li>Enclosed in square brackets <code>[]</code></li>
+                    <li><strong>Ordered:</strong> keeps items in insertion position</li>
+                    <li><strong>Mutable:</strong> elements can be changed, added, or removed</li>
+                    <li><strong>Duplicates allowed:</strong> e.g. <code>[85, 92, 92]</code></li>
+                  </ul>
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 flex-1 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-emerald-500 mb-1">Contrast with Strings (Day 6)</strong>
+                  <p className="text-xs sm:text-sm opacity-90">Strings are immutable (<code>s[0] = "X"</code> raises <code>TypeError</code>). Lists are mutable, so <code>sales[2] = 1100</code> updates the list directly in memory.</p>
+                </div>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "03. Indexing & Slicing",
+          tag: "Lists & Tuples • Concept 2",
+          heading: "Positive/Negative Indexing & Slicing [start:stop:step]",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <SeqIndexSVG darkMode={dm} />
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 flex-1 items-stretch min-h-0">
+                <CodeBlock darkMode={dm} grow={true} label="seq_indexing.py"
+                  code={`nums = [1200, 1500, 900, 1800, 2100]
+
+print("First:", nums[0])      # 1200
+print("Last:",  nums[-1])     # 2100
+# nums[10] -> IndexError (out of range)`}
+                  output={`First: 1200\nLast: 2100`} />
+                <CodeBlock darkMode={dm} grow={true} label="seq_slicing.py (stop is excluded)"
+                  code={`nums = [1200, 1500, 900, 1800, 2100]
+
+print("nums[1:4]:", nums[1:4])
+print("nums[:3]:",  nums[:3],  "| nums[2:]:", nums[2:])
+print("nums[::2]:", nums[::2], "| rev:", nums[::-1])`}
+                  output={`nums[1:4]: [1500, 900, 1800]\nnums[:3]: [1200, 1500, 900] | nums[2:]: [900, 1800, 2100]\nnums[::2]: [1200, 900, 2100] | rev: [2100, 1800, 900, 1500, 1200]`} />
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "04. Interactive Slice Explorer",
+          tag: "Live Projector Visualizer",
+          heading: "Interactive List & Tuple Slice Explorer",
+          render: (dm) => <SeqSliceExplorer darkMode={dm} />
+        },
+        {
+          title: "05. Built-in List Operations",
+          tag: "Lists • Concept 3",
+          heading: "Operators & Built-in Summary Functions",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="list_operations.py"
+                code={`a, b = [100, 200], [300, 400]
+print("Concat:", a + b)
+print("Repeat:", a * 2)
+print("200 in a:", 200 in a, "| 500 not in a:", 500 not in a)
+
+nums = [1200, 1500, 900, 1800, 2100]
+print("len:", len(nums), "sum:", sum(nums))
+print("min:", min(nums), "max:", max(nums), "avg:", sum(nums)/len(nums))
+print("sorted desc:", sorted(nums, reverse=True))`}
+                output={`Concat: [100, 200, 300, 400]\nRepeat: [100, 200, 100, 200]\n200 in a: True | 500 not in a: True\nlen: 5 sum: 7500\nmin: 900 max: 2100 avg: 1500.0\nsorted desc: [2100, 1800, 1500, 1200, 900]`} />
+              <table className="w-full border-collapse text-xs sm:text-sm self-center">
+                <thead><tr><th className={`border p-2.5 text-left ${th(dm)}`}>Operation</th><th className={`border p-2.5 text-left ${th(dm)}`}>Purpose</th></tr></thead>
+                <tbody>
+                  <tr><td className={`border p-2.5 font-mono text-sky-400 ${td(dm)}`}>+ / *</td><td className={`border p-2.5 ${td(dm)}`}>Concatenate two lists / repeat list elements</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-sky-400 ${td(dm)}`}>in / not in</td><td className={`border p-2.5 ${td(dm)}`}>Check membership (returns <code>bool</code>)</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-sky-400 ${td(dm)}`}>len / sum</td><td className={`border p-2.5 ${td(dm)}`}>Count items / total numeric values</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-sky-400 ${td(dm)}`}>min / max</td><td className={`border p-2.5 ${td(dm)}`}>Smallest / largest element</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-sky-400 ${td(dm)}`}>sorted(l)</td><td className={`border p-2.5 ${td(dm)}`}>Returns a <strong>new</strong> sorted list (keeps original)</td></tr>
+                </tbody>
+              </table>
+            </div>
+          )
+        },
+        {
+          title: "06. List Methods (1/3): Adding Items",
+          tag: "11 List Methods • Group 1 (3 Methods)",
+          heading: "append(x), extend(iter) & insert(i, x)",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="list_add.py"
+                code={`l = [10, 20]
+l.append(30)           # adds 1 item at end
+print("append:", l)
+
+l.extend([40, 50])     # unpacks & adds all items
+print("extend:", l)
+
+l.insert(1, 15)        # inserts 15 at index 1
+print("insert:", l)`}
+                output={`append: [10, 20, 30]\nextend: [10, 20, 30, 40, 50]\ninsert: [10, 15, 20, 30, 40, 50]`} />
+              <div className="flex flex-col justify-between gap-3">
+                <CodeBlock darkMode={dm} grow={true} label="append() vs extend() Trap"
+                  code={`a = [10, 20]
+a.append([30, 40])     # nests the list as 1 item!
+print("append list:", a)`}
+                  output={`append list: [10, 20, [30, 40]]`} />
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 text-xs sm:text-sm ${c(dm)}`}>
+                  <strong>Key Difference:</strong> <code>append(x)</code> always adds <strong>one</strong> element (even if it is another list). <code>extend(iter)</code> adds <strong>each element</strong> from another iterable to the end.
+                </div>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "07. List Methods (2/3): Removing Items",
+          tag: "11 List Methods • Group 2 (3 Methods)",
+          heading: "remove(x), pop(i) & clear()",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="list_remove.py"
+                code={`r = [10, 20, 30, 20, 40]
+
+r.remove(20)           # removes FIRST 20 only
+print("remove(20):", r)
+
+last = r.pop()         # removes & returns last
+print("pop():", last, "| left:", r)
+
+first = r.pop(0)       # removes & returns index 0
+print("pop(0):", first, "| left:", r)
+
+r.clear()              # removes all items
+print("clear():", r)`}
+                output={`remove(20): [10, 30, 20, 40]\npop(): 40 | left: [10, 30, 20]\npop(0): 10 | left: [30, 20]\nclear(): []`} />
+              <table className="w-full border-collapse text-xs sm:text-sm self-center">
+                <thead><tr><th className={`border p-2.5 text-left ${th(dm)}`}>Method</th><th className={`border p-2.5 text-left ${th(dm)}`}>Removes By</th><th className={`border p-2.5 text-left ${th(dm)}`}>Note / Error</th></tr></thead>
+                <tbody>
+                  <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>remove(x)</td><td className={`border p-2.5 ${td(dm)}`}>Value (first match)</td><td className={`border p-2.5 ${td(dm)}`}><code>ValueError</code> if missing</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>pop(i)</td><td className={`border p-2.5 ${td(dm)}`}>Index (default: last)</td><td className={`border p-2.5 ${td(dm)}`}>Returns removed item; <code>IndexError</code> if invalid</td></tr>
+                  <tr><td className={`border p-2.5 font-mono text-rose-400 ${td(dm)}`}>clear()</td><td className={`border p-2.5 ${td(dm)}`}>All items</td><td className={`border p-2.5 ${td(dm)}`}>Leaves an empty list <code>[]</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+          )
+        },
+        {
+          title: "08. List Methods (3/3): Order, Search & Copy",
+          tag: "11 List Methods • Group 3 (5 Methods)",
+          heading: "sort(), reverse(), index(), count() & copy()",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="list_order_search_copy.py"
+                code={`m = [85, 92, 78, 92, 64]
+print("count(92):", m.count(92), "| index(78):", m.index(78))
+
+m_copy = m.copy()         # independent shallow copy
+
+m.sort()                  # in-place ascending
+print("sort asc:", m)
+
+m.sort(reverse=True)      # in-place descending
+print("sort desc:", m)
+
+m.reverse()               # reverses order in place
+print("reverse:", m)
+print("original copy:", m_copy)`}
+                output={`count(92): 2 | index(78): 2\nsort asc: [64, 78, 85, 92, 92]\nsort desc: [92, 92, 85, 78, 64]\nreverse: [64, 78, 85, 92, 92]\noriginal copy: [85, 92, 78, 92, 64]`} />
+              <div className="flex flex-col justify-between gap-3 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 flex-1 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-amber-500 mb-1"><code>sort()</code> vs. <code>sorted()</code></strong>
+                  <p className="text-xs sm:text-sm opacity-90"><code>m.sort()</code> modifies <code>m</code> in place and returns <code>None</code>. Use <code>sorted(m)</code> when you want a new sorted list while keeping <code>m</code> intact.</p>
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 flex-1 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-emerald-500 mb-1">Why Use <code>.copy()</code>?</strong>
+                  <p className="text-xs sm:text-sm opacity-90">Writing <code>b = a</code> only copies the reference (editing <code>b</code> also changes <code>a</code>). Use <code>b = a.copy()</code> for a separate list copy.</p>
+                </div>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "09. All 11 List Methods Summary",
+          tag: "Quick Reference • Notes PDF Section 7.1",
+          heading: "Complete Overview of All 11 List Methods",
+          render: (dm) => (
+            <table className="w-full border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr>
+                  <th className={`border p-2.5 text-left ${th(dm)}`}>Method</th>
+                  <th className={`border p-2.5 text-left ${th(dm)}`}>Category</th>
+                  <th className={`border p-2.5 text-left ${th(dm)}`}>Action</th>
+                  <th className={`border p-2.5 text-left ${th(dm)}`}>Example</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td className={`border p-2 font-mono text-sky-400 ${td(dm)}`}>append(x)</td><td className={`border p-2 ${td(dm)}`}>Add</td><td className={`border p-2 ${td(dm)}`}>Adds one item to end</td><td className={`border p-2 font-mono text-xs ${td(dm)}`}>l.append(50)</td></tr>
+                <tr><td className={`border p-2 font-mono text-sky-400 ${td(dm)}`}>extend(iter)</td><td className={`border p-2 ${td(dm)}`}>Add</td><td className={`border p-2 ${td(dm)}`}>Adds all items from iterable</td><td className={`border p-2 font-mono text-xs ${td(dm)}`}>l.extend([60, 70])</td></tr>
+                <tr><td className={`border p-2 font-mono text-sky-400 ${td(dm)}`}>insert(i, x)</td><td className={`border p-2 ${td(dm)}`}>Add</td><td className={`border p-2 ${td(dm)}`}>Inserts item at index <code>i</code></td><td className={`border p-2 font-mono text-xs ${td(dm)}`}>l.insert(1, 15)</td></tr>
+                <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>remove(x)</td><td className={`border p-2 ${td(dm)}`}>Remove</td><td className={`border p-2 ${td(dm)}`}>Removes first occurrence of <code>x</code></td><td className={`border p-2 font-mono text-xs ${td(dm)}`}>l.remove(20)</td></tr>
+                <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>pop(i)</td><td className={`border p-2 ${td(dm)}`}>Remove</td><td className={`border p-2 ${td(dm)}`}>Removes &amp; returns item at <code>i</code></td><td className={`border p-2 font-mono text-xs ${td(dm)}`}>l.pop()</td></tr>
+                <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>clear()</td><td className={`border p-2 ${td(dm)}`}>Remove</td><td className={`border p-2 ${td(dm)}`}>Removes all elements</td><td className={`border p-2 font-mono text-xs ${td(dm)}`}>l.clear()</td></tr>
+                <tr><td className={`border p-2 font-mono text-amber-400 ${td(dm)}`}>sort()</td><td className={`border p-2 ${td(dm)}`}>Order</td><td className={`border p-2 ${td(dm)}`}>Sorts in place (asc or <code>reverse=True</code>)</td><td className={`border p-2 font-mono text-xs ${td(dm)}`}>l.sort()</td></tr>
+                <tr><td className={`border p-2 font-mono text-amber-400 ${td(dm)}`}>reverse()</td><td className={`border p-2 ${td(dm)}`}>Order</td><td className={`border p-2 ${td(dm)}`}>Reverses elements in place</td><td className={`border p-2 font-mono text-xs ${td(dm)}`}>l.reverse()</td></tr>
+                <tr><td className={`border p-2 font-mono text-purple-400 ${td(dm)}`}>index(x)</td><td className={`border p-2 ${td(dm)}`}>Search</td><td className={`border p-2 ${td(dm)}`}>Returns first index of <code>x</code></td><td className={`border p-2 font-mono text-xs ${td(dm)}`}>l.index(78)</td></tr>
+                <tr><td className={`border p-2 font-mono text-purple-400 ${td(dm)}`}>count(x)</td><td className={`border p-2 ${td(dm)}`}>Search</td><td className={`border p-2 ${td(dm)}`}>Counts occurrences of <code>x</code></td><td className={`border p-2 font-mono text-xs ${td(dm)}`}>l.count(92)</td></tr>
+                <tr><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>copy()</td><td className={`border p-2 ${td(dm)}`}>Copy</td><td className={`border p-2 ${td(dm)}`}>Returns a shallow copy</td><td className={`border p-2 font-mono text-xs ${td(dm)}`}>b = l.copy()</td></tr>
+              </tbody>
+            </table>
+          )
+        },
+        {
+          title: "10. Tuples: Basics & Immutability",
+          tag: "Tuples • Concept 1",
+          heading: "Tuples (): Fixed, Ordered, Immutable Sequences",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="tuple_basics.py"
+                code={`t = ("East", 100000)
+print("t:", t, type(t))
+
+# Single-element tuple needs a TRAILING COMMA!
+single_ok = (10,)
+single_bad = (10)
+print("type((10,)):", type(single_ok))
+print("type((10)):",  type(single_bad))
+
+# Tuples have only 2 methods: count() & index()
+t2 = (10, 20, 10, 30)
+print("count(10):", t2.count(10), "| index(20):", t2.index(20))`}
+                output={`t: ('East', 100000) <class 'tuple'>\ntype((10,)): <class 'tuple'>\ntype((10)): <class 'int'>\ncount(10): 2 | index(20): 1`}
+                error={`TypeError: 'tuple' object does not support item assignment  (for t[1] = 120000)`} />
+              <div className="flex flex-col justify-between gap-3 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-purple-500 flex-1 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-purple-400 mb-1">Why Use Tuples?</strong>
+                  <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm opacity-90">
+                    <li>Protects fixed data (targets, coordinates, schema rows) from accidental edits</li>
+                    <li>Typically faster and more memory-efficient than lists</li>
+                    <li>Supports indexing, slicing, <code>len()</code>, <code>in</code>, <code>+</code>, and <code>*</code></li>
+                  </ul>
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 flex-1 flex flex-col justify-center ${c(dm)}`}>
+                  <strong className="text-amber-500 mb-1">Interview Classic: Single-Element Tuple</strong>
+                  <p className="text-xs sm:text-sm opacity-90">Without the trailing comma, <code>(10)</code> is evaluated as a plain integer. Always write <code>(10,)</code>.</p>
+                </div>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "11. Tuple Packing & Unpacking",
+          tag: "Tuples • Concept 2",
+          heading: "Tuple Packing, Unpacking & Swapping Variables",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="packing_unpacking.py"
+                code={`# 1. Packing (parentheses optional)
+region_target = "East", 100000, 0.15
+
+# 2. Unpacking into separate variables
+region, target, rate = region_target
+print("Unpacked:", region, target, rate)
+
+# 3. Clean 1-line variable swap (uses tuple packing!)
+x, y = 10, 25
+x, y = y, x
+print("Swapped:", x, y)`}
+                output={`Unpacked: East 100000 0.15\nSwapped: 25 10`} />
+              <div className="flex flex-col justify-center gap-3 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}>
+                  <strong className="text-sky-500 block mb-1">Packing</strong>
+                  Assigning multiple comma-separated values to one variable creates a tuple automatically: <code>t = 10, 20, 30</code>.
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <strong className="text-emerald-500 block mb-1">Unpacking</strong>
+                  Assigning a tuple to matching variables extracts each item in order. If variable counts differ, Python raises <code>ValueError</code>.
+                </div>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "12. List vs. Tuple Comparison",
+          tag: "Core Comparison • Notes PDF Section 8.4",
+          heading: "List vs. Tuple: When to Choose Each",
+          render: (dm) => (
+            <div className="flex flex-col gap-4 h-full justify-center">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr>
+                    <th className={`border p-3 text-left ${th(dm)}`}>Feature</th>
+                    <th className={`border p-3 text-left ${th(dm)}`}>List</th>
+                    <th className={`border p-3 text-left ${th(dm)}`}>Tuple</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td className={`border p-3 font-semibold ${td(dm)}`}>Syntax</td><td className={`border p-3 font-mono ${td(dm)}`}>[10, 20, 30]</td><td className={`border p-3 font-mono ${td(dm)}`}>(10, 20, 30)</td></tr>
+                  <tr><td className={`border p-3 font-semibold ${td(dm)}`}>Mutability</td><td className={`border p-3 text-emerald-400 font-semibold ${td(dm)}`}>Mutable (can edit)</td><td className={`border p-3 text-rose-400 font-semibold ${td(dm)}`}>Immutable (fixed)</td></tr>
+                  <tr><td className={`border p-3 font-semibold ${td(dm)}`}>Ordering &amp; Indexing</td><td className={`border p-3 ${td(dm)}`}>Ordered, indexed, sliceable</td><td className={`border p-3 ${td(dm)}`}>Ordered, indexed, sliceable</td></tr>
+                  <tr><td className={`border p-3 font-semibold ${td(dm)}`}>Duplicates</td><td className={`border p-3 ${td(dm)}`}>Allowed</td><td className={`border p-3 ${td(dm)}`}>Allowed</td></tr>
+                  <tr><td className={`border p-3 font-semibold ${td(dm)}`}>Built-in Methods</td><td className={`border p-3 ${td(dm)}`}>11 methods</td><td className={`border p-3 ${td(dm)}`}>2 methods (<code>count</code>, <code>index</code>)</td></tr>
+                  <tr><td className={`border p-3 font-semibold ${td(dm)}`}>Analytics Use Case</td><td className={`border p-3 ${td(dm)}`}>Growing sales lists, metrics</td><td className={`border p-3 ${td(dm)}`}>Fixed region targets, coordinates</td></tr>
+                </tbody>
+              </table>
+              <div className={`px-4 py-3 rounded-xl border border-l-4 border-l-sky-500 text-xs sm:text-sm ${c(dm)}`}>
+                <strong>Rule of Thumb:</strong> Use a <strong>list</strong> when values will change or grow; use a <strong>tuple</strong> when values should stay constant.
+              </div>
+            </div>
+          )
+        },
+        {
+          title: "13. Summary & Day 8 Preview",
+          tag: "Wrap-Up • Interview Q&As",
+          heading: "Key Takeaways, Interview Q&As & Day 8 Preview",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+              <div className="lg:col-span-8 flex flex-col gap-2.5 justify-between">
+                <div className="text-[11px] font-mono font-bold text-sky-500 uppercase">Key Day 7 Interview Questions</div>
+                <table className="w-full border-collapse text-xs sm:text-sm flex-1">
+                  <thead><tr><th className={`border p-2.5 text-left ${th(dm)}`}>Question</th><th className={`border p-2.5 text-left ${th(dm)}`}>Crisp Answer</th></tr></thead>
+                  <tbody>
+                    <tr><td className={`border p-2.5 font-semibold ${td(dm)}`}>List vs Tuple?</td><td className={`border p-2.5 ${td(dm)}`}>Lists are mutable (<code>[]</code>); tuples are immutable (<code>()</code>) and typically faster.</td></tr>
+                    <tr><td className={`border p-2.5 font-semibold ${td(dm)}`}>Single-element tuple?</td><td className={`border p-2.5 font-mono ${td(dm)}`}>t = (10,)  # trailing comma required</td></tr>
+                    <tr><td className={`border p-2.5 font-semibold ${td(dm)}`}>append() vs extend()?</td><td className={`border p-2.5 ${td(dm)}`}><code>append()</code> adds 1 item; <code>extend()</code> adds all items from an iterable.</td></tr>
+                    <tr><td className={`border p-2.5 font-semibold ${td(dm)}`}>Reverse a list in one line?</td><td className={`border p-2.5 font-mono ${td(dm)}`}>nums[::-1]</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div className={`lg:col-span-4 p-6 rounded-xl border border-l-4 border-l-emerald-500 flex flex-col justify-center gap-3 ${c(dm)}`}>
+                <div className="font-mono font-bold text-emerald-500 text-xs uppercase tracking-wider">Next: Day 8</div>
+                <p className="font-mono text-sm text-emerald-400">08_dictionaries_and_sets.ipynb</p>
+                <p className="text-xs sm:text-sm opacity-90"><strong>Theory:</strong> Dictionaries (key-value mapping) &amp; sets (unique elements, Venn operations: union, intersection, difference).</p>
+              </div>
+            </div>
+          )
+        }
+      ];
+
+      return <DeckShell slides={slides} brandLabel="DAY 7 • LISTS & TUPLES" footerText="Data Analytics Using Python & Power BI • Day 7" />;
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<Day7App />);
+  </script>
+</body>
+</html>

@@ -1,0 +1,1433 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 9: Functions, Parameters, Return Values & Reusable Code — Detailed Theory Deck</title>
+  <!-- Modern Stack via CDN: Tailwind Play CDN, React 18.3.1, Babel 7.29.9, D3.js 7.9.2 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'],
+            mono: ['Consolas', 'JetBrains Mono', 'Courier New', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.9/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.2/d3.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    .code-pre { font-family: Consolas, 'Courier New', monospace; tab-size: 4; line-height: 1.48; }
+    .mono-num { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    /* =========================================================================
+       RESPONSIVE D3.JS v7.9.2 BAR CHART
+       ========================================================================= */
+    function MiniBarChart({ data, title, prefix = "", suffix = "", className = "", darkMode }) {
+      const svgRef = useRef(null);
+      useEffect(() => {
+        if (!svgRef.current || !window.d3) return;
+        const svg = d3.select(svgRef.current);
+        svg.selectAll("*").remove();
+        const width = 500, height = 265;
+        const margin = { top: 26, right: 18, bottom: 38, left: 48 };
+        const iw = width - margin.left - margin.right;
+        const ih = height - margin.top - margin.bottom;
+
+        const g = svg.attr("viewBox", `0 0 ${width} ${height}`)
+          .attr("preserveAspectRatio", "xMidYMid meet")
+          .append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+        const maxVal = Math.max(d3.max(data, d => d.value) || 10, 5) * 1.24;
+        const x = d3.scaleBand().domain(data.map(d => d.label)).range([0, iw]).padding(0.32);
+        const y = d3.scaleLinear().domain([0, maxVal]).range([ih, 0]);
+        const axisCol = darkMode ? "#94a3b8" : "#475569";
+        const gridCol = darkMode ? "#1e293b" : "#e2e8f0";
+        const valCol = darkMode ? "#f8fafc" : "#0f172a";
+
+        g.append("g").call(d3.axisLeft(y).ticks(4).tickSize(-iw).tickFormat(""))
+          .selectAll("line").attr("stroke", gridCol);
+        g.selectAll(".domain").remove();
+
+        g.append("g").attr("transform", `translate(0,${ih})`).call(d3.axisBottom(x))
+          .selectAll("text").attr("fill", axisCol).style("font-size", "11px").style("font-weight", "600");
+        g.append("g").call(d3.axisLeft(y).ticks(4))
+          .selectAll("text").attr("fill", axisCol).style("font-size", "11px");
+
+        g.selectAll("rect.bar").data(data).enter().append("rect")
+          .attr("x", d => x(d.label)).attr("width", x.bandwidth())
+          .attr("y", d => y(d.value)).attr("height", d => ih - y(d.value))
+          .attr("rx", 5).attr("fill", d => d.color || "#38bdf8");
+
+        g.selectAll(".lbl").data(data).enter().append("text")
+          .attr("x", d => x(d.label) + x.bandwidth() / 2)
+          .attr("y", d => y(d.value) - 6).attr("text-anchor", "middle")
+          .attr("fill", valCol).style("font-size", "11.5px").style("font-weight", "700")
+          .text(d => `${prefix}${d.value}${suffix}`);
+      }, [data, prefix, suffix, darkMode]);
+
+      return (
+        <div className={`rounded-xl border p-4 flex flex-col min-h-0 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"} ${className}`}>
+          {title && <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-1.5 shrink-0">{title}</div>}
+          <div className="flex-1 flex items-center justify-center min-h-0">
+            <svg ref={svgRef} className="w-full h-full max-h-[340px] block" />
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       CODE BLOCK WITH 1-CLICK COPY
+       ========================================================================= */
+    function CodeBlock({ label, code, output, error, grow = false, darkMode }) {
+      const [copied, setCopied] = useState(false);
+      const copy = () => {
+        navigator.clipboard.writeText(code);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1200);
+      };
+      return (
+        <div className={`flex flex-col gap-2 min-h-0 ${grow ? "h-full" : ""}`}>
+          <div className={`rounded-xl border border-slate-800 overflow-hidden bg-slate-950 flex flex-col ${grow ? "flex-1" : ""}`}>
+            <div className="flex items-center justify-between px-3.5 py-1.5 bg-slate-900/90 border-b border-slate-800 text-[11px] font-mono text-slate-400 shrink-0">
+              <span>{label || "python"}</span>
+              <button onClick={copy} className="px-2 py-0.5 rounded bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-sky-400 font-semibold">
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <pre className={`code-pre p-3.5 text-xs sm:text-[13px] text-slate-100 overflow-x-auto m-0 ${grow ? "flex-1 flex flex-col justify-center" : ""}`}>{code}</pre>
+          </div>
+          {output && (
+            <div className={`rounded-xl border px-3.5 py-2 font-mono text-xs whitespace-pre-wrap shrink-0 ${
+              darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900"
+            }`}>
+              <span className="font-bold opacity-75">OUT: </span>{output}
+            </div>
+          )}
+          {error && (
+            <div className={`rounded-xl border px-3.5 py-2 font-mono text-xs whitespace-pre-wrap shrink-0 ${
+              darkMode ? "border-rose-900/70 bg-rose-950/30 text-rose-300" : "border-rose-300 bg-rose-50 text-rose-900"
+            }`}>
+              <span className="font-bold opacity-75">ERR: </span>{error}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       SVG 1: DRY PRINCIPLE — REPEATED CODE vs REUSABLE FUNCTION (SLIDE 02)
+       ========================================================================= */
+    function DRYFlowSVG({ darkMode }) {
+      const txt = darkMode ? "#f8fafc" : "#0f172a";
+      const muted = darkMode ? "#94a3b8" : "#475569";
+      const box = darkMode ? "#0f172a" : "#ffffff";
+      const stroke = darkMode ? "#334155" : "#cbd5e1";
+      return (
+        <div className={`rounded-xl border p-4 flex-1 flex flex-col min-h-0 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"}`}>
+          <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-2 shrink-0">
+            DRY (Don't Repeat Yourself): Copy-Paste Logic vs. One Reusable Function
+          </div>
+          <div className="flex-1 flex items-center justify-center min-h-0">
+            <svg viewBox="0 0 900 220" className="w-full h-full max-h-[260px] block" preserveAspectRatio="xMidYMid meet">
+              <defs>
+                <marker id="arrSky9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                </marker>
+                <marker id="arrG9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" />
+                </marker>
+              </defs>
+
+              {/* Left: Copy-paste */}
+              <text x="195" y="22" textAnchor="middle" fill="#f87171" fontSize="13" fontWeight="700" fontFamily="Consolas, monospace">WITHOUT FUNCTIONS (DUPLICATED FORMULA)</text>
+              {["east_tax  = east_rev * 0.18", "north_tax = north_rev * 0.18", "south_tax = south_rev * 0.18"].map((line, i) => (
+                <g key={i}>
+                  <rect x="40" y={42 + i * 50} width="310" height="38" rx="7" fill={box} stroke="#f43f5e" strokeWidth="1.6" />
+                  <text x="195" y={66 + i * 50} textAnchor="middle" fill={txt} fontSize="13" fontFamily="Consolas, monospace">{line}</text>
+                </g>
+              ))}
+              <text x="195" y="206" textAnchor="middle" fill="#f87171" fontSize="11.5" fontFamily="Inter, sans-serif">Rate changes to 12%? Edit every single copy by hand.</text>
+
+              {/* Divider */}
+              <line x1="395" y1="16" x2="395" y2="208" stroke={stroke} strokeDasharray="5,5" />
+
+              {/* Right: Function */}
+              <text x="645" y="22" textAnchor="middle" fill="#34d399" fontSize="13" fontWeight="700" fontFamily="Consolas, monospace">WITH A FUNCTION (DEFINE ONCE, CALL ANYWHERE)</text>
+
+              {["calc_tax(east_rev)", "calc_tax(north_rev)", "calc_tax(south_rev)"].map((call, i) => (
+                <g key={call}>
+                  <rect x="424" y={42 + i * 50} width="182" height="38" rx="7" fill={box} stroke="#38bdf8" strokeWidth="1.6" />
+                  <text x="515" y={66 + i * 50} textAnchor="middle" fill={txt} fontSize="12" fontWeight="700" fontFamily="Consolas, monospace">{call}</text>
+                  <line x1="606" y1={61 + i * 50} x2="664" y2="111" stroke="#38bdf8" strokeWidth="1.8" markerEnd="url(#arrSky9)" />
+                </g>
+              ))}
+
+              <rect x="668" y="64" width="212" height="94" rx="10" fill={darkMode ? "#064e3b" : "#d1fae5"} stroke="#10b981" strokeWidth="2.2" />
+              <text x="774" y="90" textAnchor="middle" fill={darkMode ? "#a7f3d0" : "#065f46"} fontSize="12.5" fontWeight="800" fontFamily="Consolas, monospace">def calc_tax(amt, r=0.18):</text>
+              <text x="774" y="114" textAnchor="middle" fill={darkMode ? "#6ee7b7" : "#047857"} fontSize="12" fontFamily="Consolas, monospace">return round(amt * r, 2)</text>
+              <text x="774" y="140" textAnchor="middle" fill={muted} fontSize="10.5" fontFamily="Inter, sans-serif">Single source of truth</text>
+
+              <text x="645" y="206" textAnchor="middle" fill="#34d399" fontSize="11.5" fontFamily="Inter, sans-serif">Rate changes to 12%? Update ONE line in def calc_tax().</text>
+            </svg>
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       SVG 2: FUNCTION ANATOMY DIAGRAM (SLIDE 04)
+       ========================================================================= */
+    function FuncAnatomySVG({ darkMode }) {
+      const txt = darkMode ? "#f8fafc" : "#0f172a";
+      const muted = darkMode ? "#94a3b8" : "#475569";
+      return (
+        <div className={`rounded-xl border p-4 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"}`}>
+          <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-2">
+            Anatomy of a Python Function Definition (Header, Parameters, Body, Return)
+          </div>
+          <svg viewBox="0 0 880 185" className="w-full block" style={{ maxHeight: "200px" }}>
+            {/* Top annotation pills */}
+            <rect x="44" y="10" width="76" height="24" rx="5" fill="#0284c7" />
+            <text x="82" y="26" textAnchor="middle" fill="#fff" fontSize="11" fontWeight="700" fontFamily="Consolas, monospace">keyword</text>
+            <line x1="82" y1="34" x2="82" y2="54" stroke="#38bdf8" strokeWidth="1.6" />
+
+            <rect x="148" y="10" width="144" height="24" rx="5" fill="#10b981" />
+            <text x="220" y="26" textAnchor="middle" fill="#022c22" fontSize="11" fontWeight="700" fontFamily="Consolas, monospace">function name</text>
+            <line x1="220" y1="34" x2="220" y2="54" stroke="#10b981" strokeWidth="1.6" />
+
+            <rect x="330" y="10" width="218" height="24" rx="5" fill="#f59e0b" />
+            <text x="439" y="26" textAnchor="middle" fill="#451a03" fontSize="11" fontWeight="700" fontFamily="Consolas, monospace">parameters (inputs)</text>
+            <line x1="439" y1="34" x2="439" y2="54" stroke="#fbbf24" strokeWidth="1.6" />
+
+            <rect x="572" y="10" width="108" height="24" rx="5" fill="#a855f7" />
+            <text x="626" y="26" textAnchor="middle" fill="#fff" fontSize="11" fontWeight="700" fontFamily="Consolas, monospace">starts block</text>
+            <line x1="598" y1="34" x2="588" y2="54" stroke="#c084fc" strokeWidth="1.6" />
+
+            {/* Code Box */}
+            <rect x="28" y="54" width="824" height="106" rx="10" fill="#020617" stroke={darkMode ? "#334155" : "#475569"} strokeWidth="1.8" />
+            <text x="58" y="84" fontSize="20" fontWeight="700" fontFamily="Consolas, monospace">
+              <tspan fill="#38bdf8">def</tspan>
+              <tspan fill="#34d399"> calc_growth</tspan>
+              <tspan fill="#e2e8f0">(</tspan>
+              <tspan fill="#fbbf24">current, previous</tspan>
+              <tspan fill="#e2e8f0">)</tspan>
+              <tspan fill="#c084fc">:</tspan>
+            </text>
+            <text x="108" y="116" fill="#e2e8f0" fontSize="17" fontFamily="Consolas, monospace">pct = ((current - previous) / previous) * 100</text>
+            <text x="108" y="144" fontSize="17" fontFamily="Consolas, monospace">
+              <tspan fill="#fb7185" fontWeight="700">return</tspan>
+              <tspan fill="#e2e8f0"> round(pct, 2)</tspan>
+            </text>
+
+            {/* Indent brace callout */}
+            <line x1="78" y1="98" x2="78" y2="148" stroke="#64748b" strokeWidth="2.5" />
+            <text x="710" y="116" fill={muted} fontSize="11.5" fontFamily="Consolas, monospace">&larr; 4-space indented body</text>
+            <text x="710" y="144" fill="#fb7185" fontSize="11.5" fontFamily="Consolas, monospace">&larr; sends result to caller</text>
+
+            <text x="440" y="177" textAnchor="middle" fill={muted} fontSize="11.5" fontFamily="Inter, sans-serif">
+              Defining a function stores it in memory — code inside only executes when you call calc_growth(125000, 100000)
+            </text>
+          </svg>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       SVG 3: LOCAL vs GLOBAL & LEGB SCOPE NESTING (SLIDE 13 & 14)
+       ========================================================================= */
+    function LEGBStackSVG({ darkMode }) {
+      const txt = darkMode ? "#f8fafc" : "#0f172a";
+      const layers = [
+        { x: 18, y: 12, w: 424, h: 224, fill: darkMode ? "#0f172a" : "#f1f5f9", stroke: "#64748b", label: "B — Built-in Scope", note: "len(), sum(), max(), print(), range()" },
+        { x: 46, y: 50, w: 368, h: 168, fill: darkMode ? "#1e1b4b" : "#ede9fe", stroke: "#a78bfa", label: "G — Global Scope", note: 'region = "Global"  (module level)' },
+        { x: 74, y: 88, w: 312, h: 112, fill: darkMode ? "#0c4a6e" : "#e0f2fe", stroke: "#38bdf8", label: "E — Enclosing Scope", note: 'def outer(): region = "Enclosing"' },
+        { x: 102, y: 126, w: 256, h: 58, fill: darkMode ? "#064e3b" : "#d1fae5", stroke: "#10b981", label: "L — Local Scope (checked 1st)", note: 'def inner(): region = "Local"' },
+      ];
+      return (
+        <div className={`rounded-xl border p-4 h-full flex flex-col min-h-0 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"}`}>
+          <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-2 shrink-0">
+            LEGB Lookup Order (Inside &rarr; Out)
+          </div>
+          <div className="flex-1 flex items-center justify-center min-h-0">
+            <svg viewBox="0 0 460 262" className="w-full h-full max-h-[340px] block" preserveAspectRatio="xMidYMid meet">
+              {layers.map((ly) => (
+                <g key={ly.label}>
+                  <rect x={ly.x} y={ly.y} width={ly.w} height={ly.h} rx="12" fill={ly.fill} stroke={ly.stroke} strokeWidth="2" />
+                  <text x={ly.x + 14} y={ly.y + 19} fill={ly.stroke} fontSize="12" fontWeight="800" fontFamily="Consolas, monospace">{ly.label}</text>
+                  <text x={ly.x + 14} y={ly.y + 36} fill={txt} fontSize="10.5" fontFamily="Consolas, monospace" opacity="0.88">{ly.note}</text>
+                </g>
+              ))}
+              <text x="230" y="247" textAnchor="middle" fill={darkMode ? "#94a3b8" : "#475569"} fontSize="10.5" fontFamily="Inter, sans-serif">
+                Python searches L &rarr; E &rarr; G &rarr; B and stops at the first match (else NameError)
+              </text>
+            </svg>
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       SVG 4: FACTORIAL(5) RECURSION CALL STACK (SLIDE 18)
+       ========================================================================= */
+    function FactorialStackSVG({ darkMode }) {
+      const txt = darkMode ? "#f8fafc" : "#0f172a";
+      const muted = darkMode ? "#94a3b8" : "#475569";
+      const calls = [
+        { lbl: "factorial(5)", expr: "5 * factorial(4)", ret: "5 * 24 = 120" },
+        { lbl: "factorial(4)", expr: "4 * factorial(3)", ret: "4 * 6 = 24" },
+        { lbl: "factorial(3)", expr: "3 * factorial(2)", ret: "3 * 2 = 6" },
+        { lbl: "factorial(2)", expr: "2 * factorial(1)", ret: "2 * 1 = 2" },
+        { lbl: "factorial(1)", expr: "BASE CASE", ret: "returns 1" },
+      ];
+      return (
+        <div className={`rounded-xl border p-4 flex-1 flex flex-col min-h-0 ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-slate-50"}`}>
+          <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-2 shrink-0">
+            Call Stack Trace: factorial(5) &rarr; Push Down, Return &amp; Multiply Up
+          </div>
+          <div className="flex-1 flex items-center justify-center min-h-0">
+            <svg viewBox="0 0 880 242" className="w-full h-full max-h-[280px] block" preserveAspectRatio="xMidYMid meet">
+              <defs>
+                <marker id="arrDown" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                </marker>
+                <marker id="arrUp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" />
+                </marker>
+              </defs>
+
+              <text x="200" y="20" textAnchor="middle" fill="#38bdf8" fontSize="12.5" fontWeight="700" fontFamily="Consolas, monospace">1. PUSH PHASE (RECURSIVE CALLS)</text>
+              <text x="680" y="20" textAnchor="middle" fill="#34d399" fontSize="12.5" fontWeight="700" fontFamily="Consolas, monospace">2. UNWIND PHASE (RETURNS &amp; MULTIPLY)</text>
+
+              {calls.map((c, i) => {
+                const y = 34 + i * 38;
+                const isBase = i === 4;
+                return (
+                  <g key={c.lbl}>
+                    <rect x={44 + i * 16} y={y} width="320" height="30" rx="6"
+                      fill={isBase ? (darkMode ? "#451a03" : "#fef3c7") : (darkMode ? "#0c4a6e" : "#e0f2fe")}
+                      stroke={isBase ? "#f59e0b" : "#38bdf8"} strokeWidth="1.6" />
+                    <text x={58 + i * 16} y={y + 20} fill={txt} fontSize="12" fontWeight="700" fontFamily="Consolas, monospace">{c.lbl}</text>
+                    <text x={350 + i * 16} y={y + 20} textAnchor="end" fill={isBase ? "#fbbf24" : "#38bdf8"} fontSize="11.5" fontFamily="Consolas, monospace">{c.expr}</text>
+
+                    <rect x={516 + (4 - i) * 12} y={y} width="310" height="30" rx="6"
+                      fill={isBase ? (darkMode ? "#451a03" : "#fef3c7") : (darkMode ? "#064e3b" : "#d1fae5")}
+                      stroke={isBase ? "#f59e0b" : "#10b981"} strokeWidth="1.6" />
+                    <text x={530 + (4 - i) * 12} y={y + 20} fill={txt} fontSize="12" fontWeight="700" fontFamily="Consolas, monospace">{c.lbl}</text>
+                    <text x={812 + (4 - i) * 12} y={y + 20} textAnchor="end" fill={isBase ? "#fbbf24" : "#34d399"} fontSize="12" fontWeight="800" fontFamily="Consolas, monospace">{c.ret}</text>
+
+                    {i < 4 && <line x1="22" y1={y + 15} x2="22" y2={y + 44} stroke="#38bdf8" strokeWidth="1.8" markerEnd="url(#arrDown)" />}
+                    {i < 4 && <line x1="858" y1={y + 45} x2="858" y2={y + 16} stroke="#10b981" strokeWidth="1.8" markerEnd="url(#arrUp)" />}
+                    {isBase && <line x1="428" y1={y + 15} x2="514" y2={y + 15} stroke="#fbbf24" strokeWidth="2.2" markerEnd="url(#arrUp)" />}
+                  </g>
+                );
+              })}
+
+              <text x="440" y="234" textAnchor="middle" fill={muted} fontSize="11" fontFamily="Inter, sans-serif">
+                5 * 4 * 3 * 2 * 1 = 120 &nbsp;&bull;&nbsp; Without a base case, stack frames keep pushing until RecursionError
+              </text>
+            </svg>
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       INTERACTIVE 1: FUNCTION CALL, ARGUMENT BINDING & RETURN TRACER (SLIDE 12)
+       ========================================================================= */
+    function CallArgTracer({ darkMode }) {
+      const modes = {
+        pos: {
+          label: "Positional",
+          call: 'calc_total(1200, 3, 0.10)',
+          bindings: [
+            { param: "unit_price", val: "1200", src: "position 0" },
+            { param: "qty", val: "3", src: "position 1" },
+            { param: "discount", val: "0.10", src: "position 2" },
+          ],
+          resultNum: 3240,
+        },
+        kw: {
+          label: "Keyword",
+          call: 'calc_total(discount=0.20, qty=5, unit_price=1000)',
+          bindings: [
+            { param: "unit_price", val: "1000", src: "keyword match" },
+            { param: "qty", val: "5", src: "keyword match" },
+            { param: "discount", val: "0.20", src: "keyword match" },
+          ],
+          resultNum: 4000,
+        },
+        def: {
+          label: "Default Arg",
+          call: 'calc_total(1500, 2)',
+          bindings: [
+            { param: "unit_price", val: "1500", src: "position 0" },
+            { param: "qty", val: "2", src: "position 1" },
+            { param: "discount", val: "0.05", src: "default value" },
+          ],
+          resultNum: 2850,
+        },
+        args: {
+          label: "*args Sum",
+          call: 'sum_all(1200, 1500, 900)',
+          bindings: [
+            { param: "*amounts (tuple)", val: "(1200, 1500, 900)", src: "packed tuple" },
+          ],
+          resultNum: 3600,
+        },
+      };
+
+      const [modeKey, setModeKey] = useState("pos");
+      const [useReturn, setUseReturn] = useState(true);
+      const cur = modes[modeKey];
+      const box = darkMode ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+      const fnDef = modeKey === "args"
+        ? `def sum_all(*amounts):\n    ${useReturn ? "return sum(amounts)" : "print(sum(amounts))"}`
+        : `def calc_total(unit_price, qty, discount=0.05):\n    net = unit_price * qty * (1 - discount)\n    ${useReturn ? "return round(net, 2)" : "print(round(net, 2))"}`;
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+          <div className="lg:col-span-6 flex flex-col gap-3 justify-between">
+            <div className={`rounded-xl border p-3.5 flex flex-col gap-2.5 text-xs font-mono ${box}`}>
+              <div className="flex flex-wrap gap-1.5">
+                {Object.entries(modes).map(([k, m]) => (
+                  <button key={k} onClick={() => setModeKey(k)}
+                    className={`px-3 py-1.5 rounded-lg border ${
+                      modeKey === k ? "bg-sky-500 text-slate-950 border-sky-500 font-bold" : darkMode ? "bg-slate-900 border-slate-700 text-slate-200" : "bg-white border-slate-300"
+                    }`}>
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <span className="opacity-70">Ending statement:</span>
+                <button onClick={() => setUseReturn(true)} className={`px-2.5 py-1 rounded border ${useReturn ? "bg-emerald-500 text-slate-950 border-emerald-500 font-bold" : darkMode ? "bg-slate-900 border-slate-700 text-slate-300" : "bg-white border-slate-300"}`}>return</button>
+                <button onClick={() => setUseReturn(false)} className={`px-2.5 py-1 rounded border ${!useReturn ? "bg-amber-500 text-slate-950 border-amber-500 font-bold" : darkMode ? "bg-slate-900 border-slate-700 text-slate-300" : "bg-white border-slate-300"}`}>print()</button>
+              </div>
+            </div>
+            <CodeBlock darkMode={darkMode} grow={true} label="function_call_demo.py"
+              code={`${fnDef}\n\noutput = ${cur.call}\nprint("Stored in output:", output)`} />
+          </div>
+
+          <div className="lg:col-span-6 flex flex-col justify-between gap-3">
+            <div className={`rounded-xl border p-4 flex-1 flex flex-col justify-center ${box}`}>
+              <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-2">
+                1. Parameter &larr; Argument Binding
+              </div>
+              <table className="w-full border-collapse text-xs sm:text-sm font-mono">
+                <thead>
+                  <tr>
+                    <th className={`border p-2 text-left ${darkMode ? "bg-slate-800 text-amber-400 border-slate-700" : "bg-slate-100 text-amber-800 border-slate-300"}`}>Parameter</th>
+                    <th className={`border p-2 text-left ${darkMode ? "bg-slate-800 text-emerald-400 border-slate-700" : "bg-slate-100 text-emerald-800 border-slate-300"}`}>Bound Value</th>
+                    <th className={`border p-2 text-left ${darkMode ? "bg-slate-800 text-sky-400 border-slate-700" : "bg-slate-100 text-sky-800 border-slate-300"}`}>Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cur.bindings.map(b => (
+                    <tr key={b.param}>
+                      <td className={`border p-2 text-amber-400 font-bold ${darkMode ? "border-slate-800" : "border-slate-200"}`}>{b.param}</td>
+                      <td className={`border p-2 text-emerald-400 ${darkMode ? "border-slate-800" : "border-slate-200"}`}>{b.val}</td>
+                      <td className={`border p-2 opacity-80 ${darkMode ? "border-slate-800" : "border-slate-200"}`}>{b.src}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className={`rounded-xl border p-4 font-mono text-xs sm:text-sm space-y-1.5 ${
+              useReturn
+                ? (darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900")
+                : (darkMode ? "border-amber-900/70 bg-amber-950/30 text-amber-200" : "border-amber-300 bg-amber-50 text-amber-900")
+            }`}>
+              <div><strong>Console output:</strong> {useReturn ? `Stored in output: ${modeKey !== "args" ? cur.resultNum.toFixed(1) : cur.resultNum}` : `${modeKey !== "args" ? cur.resultNum.toFixed(1) : cur.resultNum}  → then  Stored in output: None`}</div>
+              <div className="font-sans text-xs opacity-90">
+                {useReturn
+                  ? `Caller receives ${cur.resultNum} and can reuse it in later calculations (e.g., output * 2).`
+                  : "print() displays on screen only; output receives None, so output * 2 raises TypeError."}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       INTERACTIVE 2: RECURSION CALL STACK STEP TRACER (SLIDE 19)
+       ========================================================================= */
+    function RecursionStackTracer({ darkMode }) {
+      const [n, setN] = useState(5);
+      const [step, setStep] = useState(0);
+
+      // Build exact deterministic trace steps for factorial(n)
+      const steps = [];
+      for (let k = n; k >= 1; k--) {
+        const stack = [];
+        for (let s = n; s >= k; s--) {
+          stack.push({ frame: `factorial(${s})`, note: s === 1 ? "base case → 1" : `waiting: ${s} * factorial(${s - 1})`, isBase: s === 1, resolved: null });
+        }
+        steps.push({ phase: k === 1 ? "BASE CASE" : "PUSH", msg: k === 1 ? "Reached base case: factorial(1) returns 1" : `Calling factorial(${k}) → needs ${k} * factorial(${k - 1})`, stack });
+      }
+      let acc = 1;
+      for (let k = 2; k <= n; k++) {
+        const prev = acc;
+        acc = k * acc;
+        const stack = [];
+        for (let s = n; s >= k; s--) {
+          stack.push({ frame: `factorial(${s})`, note: s === k ? `returns ${k} * ${prev} = ${acc}` : `waiting: ${s} * factorial(${s - 1})`, isBase: false, resolved: s === k ? acc : null });
+        }
+        steps.push({ phase: "UNWIND", msg: `factorial(${k - 1}) returned ${prev} → factorial(${k}) computes ${k} * ${prev} = ${acc}`, stack });
+      }
+
+      const maxIdx = steps.length - 1;
+      const safeStep = Math.min(step, maxIdx);
+      const cur = steps[safeStep];
+      const box = darkMode ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+          <div className="lg:col-span-5 flex flex-col justify-between gap-3">
+            <div className={`rounded-xl border p-4 flex flex-col gap-3 text-xs font-mono ${box}`}>
+              <div>
+                <label className="opacity-75 block mb-1">Choose n = {n}  (factorial({n}) = {steps[maxIdx].stack[0]?.resolved ?? 1})</label>
+                <input type="range" min="1" max="6" value={n} onChange={e => { setN(Number(e.target.value)); setStep(0); }} className="w-full accent-sky-500" />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => setStep(s => Math.min(s + 1, maxIdx))} disabled={safeStep >= maxIdx} className="px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold disabled:opacity-35">Step &rarr;</button>
+                <button onClick={() => setStep(maxIdx)} className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold">Run All</button>
+                <button onClick={() => setStep(0)} className={`px-3.5 py-1.5 rounded-lg border font-semibold ${darkMode ? "bg-slate-900 border-slate-700 text-slate-200" : "bg-white border-slate-300"}`}>Reset</button>
+              </div>
+              <div className="opacity-70">Step {safeStep + 1} of {steps.length} &nbsp;&bull;&nbsp; Phase: <strong className="text-sky-400">{cur.phase}</strong></div>
+            </div>
+
+            <CodeBlock darkMode={darkMode} label="factorial.py"
+              code={`def factorial(n):\n    if n == 0 or n == 1:   # base case\n        return 1\n    return n * factorial(n - 1)\n\nfactorial(${n})`} />
+
+            <div className={`rounded-xl border px-4 py-3 font-mono text-xs ${
+              cur.phase === "BASE CASE"
+                ? (darkMode ? "border-amber-900/70 bg-amber-950/30 text-amber-200" : "border-amber-300 bg-amber-50 text-amber-900")
+                : cur.phase === "UNWIND"
+                ? (darkMode ? "border-emerald-900/70 bg-emerald-950/30 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-900")
+                : (darkMode ? "border-sky-900/70 bg-sky-950/30 text-sky-300" : "border-sky-300 bg-sky-50 text-sky-900")
+            }`}>
+              {cur.msg}
+            </div>
+          </div>
+
+          <div className={`lg:col-span-7 rounded-xl border p-5 flex flex-col justify-between ${box}`}>
+            <div className="text-[11px] font-mono uppercase tracking-wider text-sky-500 font-semibold mb-2">
+              Active Call Stack (LIFO — Last Called, First Returned)
+            </div>
+            <div className="flex-1 flex flex-col-reverse justify-start gap-2">
+              {cur.stack.map((f) => (
+                <div key={f.frame} className={`px-4 py-3 rounded-lg border font-mono text-xs sm:text-sm flex flex-wrap justify-between items-center gap-2 ${
+                  f.isBase
+                    ? (darkMode ? "bg-amber-950/40 border-amber-500 text-amber-300 font-bold" : "bg-amber-50 border-amber-500 text-amber-900 font-bold")
+                    : f.resolved !== null
+                    ? (darkMode ? "bg-emerald-950/40 border-emerald-500 text-emerald-300 font-bold" : "bg-emerald-50 border-emerald-500 text-emerald-900 font-bold")
+                    : (darkMode ? "bg-slate-900 border-sky-700/80 text-slate-100" : "bg-white border-sky-400 text-slate-900")
+                }`}>
+                  <span>{f.frame}</span>
+                  <span className="text-xs opacity-90">{f.note}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       FULL-VIEWPORT SPACE-EFFICIENT SLIDE DECK SHELL
+       ========================================================================= */
+    function DeckShell({ slides, brandLabel, footerText }) {
+      const [current, setCurrent] = useState(0);
+      const [darkMode, setDarkMode] = useState(true);
+      const [editMode, setEditMode] = useState(false);
+
+      useEffect(() => {
+        document.documentElement.classList.toggle("dark", darkMode);
+        document.body.className = darkMode ? "bg-slate-950 text-slate-100" : "bg-slate-100 text-slate-900";
+      }, [darkMode]);
+
+      useEffect(() => {
+        const onKey = (e) => {
+          if (editMode || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+          if (e.key === 'ArrowRight' || e.key === 'PageDown') setCurrent(c => Math.min(c + 1, slides.length - 1));
+          if (e.key === 'ArrowLeft' || e.key === 'PageUp') setCurrent(c => Math.max(c - 1, 0));
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+      }, [editMode, slides.length]);
+
+      const fullScreen = () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+        else document.exitFullscreen();
+      };
+
+      const slide = slides[current];
+      const pct = ((current + 1) / slides.length) * 100;
+      const btnBase = darkMode
+        ? "bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-800"
+        : "bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300";
+
+      return (
+        <div className="h-screen flex flex-col">
+          <header className={`flex flex-wrap items-center justify-between gap-2 px-5 py-2 border-b text-xs shrink-0 ${
+            darkMode ? "bg-slate-950 border-slate-800" : "bg-white border-slate-200"
+          }`}>
+            <span className="font-mono font-bold text-sky-500 tracking-wide text-sm">{brandLabel}</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select value={current} onChange={e => setCurrent(Number(e.target.value))} className={`px-2.5 py-1 rounded border text-xs font-medium ${btnBase}`}>
+                {slides.map((s, i) => <option key={i} value={i}>{s.title}</option>)}
+              </select>
+              <span className="font-mono opacity-60 px-1.5">{current + 1}/{slides.length}</span>
+              <button onClick={() => setCurrent(c => Math.max(0, c - 1))} disabled={current === 0} className={`px-2.5 py-1 rounded border disabled:opacity-30 ${btnBase}`}>&#8592;</button>
+              <button onClick={() => setCurrent(c => Math.min(slides.length - 1, c + 1))} disabled={current === slides.length - 1} className="px-2.5 py-1 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold disabled:opacity-30">&#8594;</button>
+              <button onClick={() => setDarkMode(d => !d)} className={`px-2.5 py-1 rounded border ${btnBase}`}>{darkMode ? "Light" : "Dark"}</button>
+              <button onClick={() => setEditMode(m => !m)} className={`px-2.5 py-1 rounded border ${editMode ? "bg-amber-400 text-slate-950 border-amber-400 font-bold" : btnBase}`}>{editMode ? "Edit ON" : "Edit"}</button>
+              <button onClick={fullScreen} className={`px-2.5 py-1 rounded border ${btnBase}`}>F11</button>
+            </div>
+          </header>
+
+          <div className={`w-full h-1 shrink-0 ${darkMode ? "bg-slate-800" : "bg-slate-200"}`}>
+            <div className="h-full bg-sky-500" style={{ width: `${pct}%` }} />
+          </div>
+
+          <main className="flex-1 min-h-0 flex p-3 sm:p-4 overflow-hidden">
+            <div contentEditable={editMode} suppressContentEditableWarning={true}
+              className={`w-full max-w-[1600px] mx-auto h-full rounded-xl border px-6 sm:px-9 py-4 flex flex-col overflow-hidden ${
+                darkMode ? "bg-slate-900/90 border-slate-800" : "bg-white border-slate-200 shadow-sm"
+              }`}>
+              <div className={`shrink-0 pb-2.5 mb-3.5 border-b ${darkMode ? "border-slate-800/80" : "border-slate-200"}`}>
+                <div className="text-[11px] font-mono uppercase tracking-widest text-sky-500 font-semibold mb-0.5">{slide.tag}</div>
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight">{slide.heading}</h2>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col">
+                <div className="flex-1 flex flex-col justify-center min-h-fit">
+                  {slide.render(darkMode)}
+                </div>
+              </div>
+              <footer className={`shrink-0 flex justify-between items-center text-[11px] font-mono opacity-60 border-t pt-2 mt-3 ${darkMode ? "border-slate-800" : "border-slate-200"}`}>
+                <span>{footerText}</span>
+                <span>Slide {current + 1} of {slides.length}</span>
+              </footer>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    /* =========================================================================
+       DAY 9 DETAILED THEORY DECK — 22 SLIDES (ZERO PRACTICAL / TASK SLIDES)
+       ========================================================================= */
+    function Day9App() {
+      const c = (dm) => dm ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200";
+      const th = (dm) => dm ? "bg-slate-800 text-sky-400 border-slate-700" : "bg-slate-100 text-sky-800 border-slate-300";
+      const td = (dm) => dm ? "border-slate-800" : "border-slate-200";
+
+      const slides = [
+        /* SLIDE 01 */
+        {
+          title: "01. Overview & 22-Slide Roadmap",
+          tag: "Day 9 • 09_functions.ipynb • Detailed Theory",
+          heading: "Functions, Parameters, Return Values & Reusable Code",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+              <div className="lg:col-span-7 flex flex-col justify-between gap-3">
+                <div className="grid grid-cols-2 gap-3 flex-1">
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-sky-500 text-sm sm:text-base">1. Core &amp; Anatomy (S01–S05)</strong>
+                    <p className="text-xs sm:text-sm opacity-80 mt-0.5">DRY principle, built-in vs user-defined, <code>def</code> anatomy, params vs args</p>
+                  </div>
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-emerald-500 text-sm sm:text-base">2. Args &amp; Return (S06–S12)</strong>
+                    <p className="text-xs sm:text-sm opacity-80 mt-0.5">5 argument types, <code>*args</code>, <code>**kwargs</code>, <code>print</code> vs <code>return</code> &amp; tracer</p>
+                  </div>
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-amber-400 text-sm sm:text-base">3. Scope &amp; Lambda (S13–S16)</strong>
+                    <p className="text-xs sm:text-sm opacity-80 mt-0.5">Local/Global, LEGB rule, docstrings, type hints &amp; lambda</p>
+                  </div>
+                  <div className={`p-4 rounded-xl border border-l-4 border-l-purple-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-purple-400 text-sm sm:text-base">4. Recursion &amp; Wrap-Up (S17–S22)</strong>
+                    <p className="text-xs sm:text-sm opacity-80 mt-0.5">Call stack SVG, live tracer, composition, 8 pitfalls &amp; interview Q&amp;As</p>
+                  </div>
+                </div>
+                <div className={`px-4 py-2.5 rounded-lg border font-mono text-xs flex flex-wrap justify-between gap-2 ${c(dm)}`}>
+                  <span><strong>Syllabus:</strong> Functions, parameters, return values and reusable code</span>
+                  <span><strong>Format:</strong> Theory, visuals &amp; demos only</span>
+                </div>
+              </div>
+              <MiniBarChart darkMode={dm} title="Slide Coverage Breakdown (22 Slides)" className="lg:col-span-5"
+                data={[
+                  { label: "Core/Anat", value: 5, color: "#38bdf8" },
+                  { label: "Args/Ret", value: 7, color: "#34d399" },
+                  { label: "Scope/Lam", value: 4, color: "#fbbf24" },
+                  { label: "Rec/Wrap", value: 6, color: "#a78bfa" }
+                ]} />
+            </div>
+          )
+        },
+
+        /* SLIDE 02 */
+        {
+          title: "02. Why Functions? Reusability & DRY",
+          tag: "Core 1 of 4 • Motivation",
+          heading: "Why Programs Use Functions: Reuse, Structure & Debugging",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <DRYFlowSVG darkMode={dm} />
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 shrink-0 text-xs sm:text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}>
+                  <strong className="text-sky-500 block mb-1">Reusability</strong>
+                  Write a calculation once and call it across regions, datasets, or scripts without copying code.
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <strong className="text-emerald-500 block mb-1">Organization</strong>
+                  Break complex pipelines into named, focused building blocks (clean, compute, summarize).
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 ${c(dm)}`}>
+                  <strong className="text-amber-400 block mb-1">Easier Debugging</strong>
+                  Fix a formula bug in <strong>one</strong> function instead of hunting down every repeated copy.
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 03 */
+        {
+          title: "03. Built-in vs. User-Defined Functions",
+          tag: "Core 2 of 4 • Notes PDF Day 9",
+          heading: "Two Categories of Functions in Python",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="builtin_vs_custom.py"
+                code={`# 1. Built-in functions (ready to use immediately)
+sales = [1200, 1500, 900, 1800]
+print("len:", len(sales), "sum:", sum(sales))
+print("min:", min(sales), "max:", max(sales))
+
+# 2. User-defined function (created with 'def')
+def greet_module(topic):
+    return f"Module: {topic}"
+
+print(greet_module("Functions"))`}
+                output={`len: 4 sum: 5400\nmin: 900 max: 1800\nModule: Functions`} />
+              <table className="w-full border-collapse text-xs sm:text-sm self-center">
+                <thead>
+                  <tr>
+                    <th className={`border p-2.5 text-left ${th(dm)}`}>Type</th>
+                    <th className={`border p-2.5 text-left ${th(dm)}`}>Defined By</th>
+                    <th className={`border p-2.5 text-left ${th(dm)}`}>Examples</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td className={`border p-3 font-semibold text-sky-400 ${td(dm)}`}>Built-in</td><td className={`border p-3 ${td(dm)}`}>Python itself (no import needed)</td><td className={`border p-3 font-mono text-xs ${td(dm)}`}>print(), len(), sum(), min(), max(), type(), sorted()</td></tr>
+                  <tr><td className={`border p-3 font-semibold text-emerald-400 ${td(dm)}`}>User-defined</td><td className={`border p-3 ${td(dm)}`}>Developer using <code>def</code> keyword</td><td className={`border p-3 font-mono text-xs ${td(dm)}`}>calc_tax(), summarize_sales()</td></tr>
+                  <tr><td className={`border p-3 font-semibold text-purple-400 ${td(dm)}`}>Anonymous (lambda)</td><td className={`border p-3 ${td(dm)}`}>Developer in one line (Slide 16)</td><td className={`border p-3 font-mono text-xs ${td(dm)}`}>lambda x: x * x</td></tr>
+                </tbody>
+              </table>
+            </div>
+          )
+        },
+
+        /* SLIDE 04 */
+        {
+          title: "04. Function Anatomy & Execution Flow",
+          tag: "Core 3 of 4 • Syntax Deep Dive",
+          heading: "How Python Defines, Stores & Calls a Function",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <FuncAnatomySVG darkMode={dm} />
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 items-stretch min-h-0">
+                <div className="lg:col-span-6 flex flex-col min-h-0">
+                  <CodeBlock darkMode={dm} grow={true} label="define_and_call.py"
+                    code={`def calc_growth(current, previous):
+    diff = current - previous
+    pct = (diff / previous) * 100
+    return round(pct, 2)
+
+# Execution happens ONLY when called!
+result = calc_growth(125000, 100000)
+print("Growth %:", result)`}
+                    output={`Growth %: 25.0`} />
+                </div>
+                <div className="lg:col-span-6 grid grid-cols-2 gap-3 text-xs sm:text-sm">
+                  <div className={`p-3.5 rounded-xl border border-l-4 border-l-sky-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-sky-500 mb-0.5">Step 1: Define (<code>def</code>)</strong>
+                    <span className="opacity-85">Python reads the header, binds the function object to its name, and skips the body until called.</span>
+                  </div>
+                  <div className={`p-3.5 rounded-xl border border-l-4 border-l-amber-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-amber-400 mb-0.5">Step 2: Call with <code>()</code></strong>
+                    <span className="opacity-85">Writing <code>calc_growth</code> without <code>()</code> refers to the function object; adding <code>()</code> runs it.</span>
+                  </div>
+                  <div className={`p-3.5 rounded-xl border border-l-4 border-l-emerald-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-emerald-500 mb-0.5">Step 3: Execute Body</strong>
+                    <span className="opacity-85">Creates a fresh local scope and runs the 4-space indented statements top to bottom.</span>
+                  </div>
+                  <div className={`p-3.5 rounded-xl border border-l-4 border-l-rose-500 flex flex-col justify-center ${c(dm)}`}>
+                    <strong className="text-rose-400 mb-0.5">Step 4: Return &amp; Resume</strong>
+                    <span className="opacity-85"><code>return</code> exits immediately and hands the result back to the calling line.</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 05 */
+        {
+          title: "05. Parameters vs. Arguments",
+          tag: "Core 4 of 4 • Notes PDF Section 9.1",
+          heading: "Parameters (Placeholders) vs. Arguments (Actual Values)",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="params_vs_args.py"
+                code={`# 'amount' and 'rate' are PARAMETERS (in definition)
+def apply_discount(amount, rate):
+    return amount - (amount * rate)
+
+# 2000 and 0.10 are ARGUMENTS (passed in call)
+final_price = apply_discount(2000, 0.10)
+print("Final:", final_price)`}
+                output={`Final: 1800.0`}
+                error={`TypeError: missing 1 required positional argument: 'rate'`} />
+              <div className="flex flex-col justify-center gap-3">
+                <table className="w-full border-collapse text-xs sm:text-sm">
+                  <thead><tr><th className={`border p-2.5 text-left ${th(dm)}`}>Concept</th><th className={`border p-2.5 text-left ${th(dm)}`}>Where It Appears</th><th className={`border p-2.5 text-left ${th(dm)}`}>Role</th></tr></thead>
+                  <tbody>
+                    <tr><td className={`border p-3 font-mono text-amber-400 font-bold ${td(dm)}`}>Parameter</td><td className={`border p-3 ${td(dm)}`}>Inside <code>def name(p1, p2):</code></td><td className={`border p-3 ${td(dm)}`}>Variable name waiting to receive data</td></tr>
+                    <tr><td className={`border p-3 font-mono text-emerald-400 font-bold ${td(dm)}`}>Argument</td><td className={`border p-3 ${td(dm)}`}>Inside <code>name(2000, 0.10)</code></td><td className={`border p-3 ${td(dm)}`}>Actual value passed when calling</td></tr>
+                  </tbody>
+                </table>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 text-xs sm:text-sm ${c(dm)}`}>
+                  <strong>5 Argument Types (Next 4 Slides):</strong> Positional &bull; Keyword &bull; Default &bull; Variable-length positional (<code>*args</code>) &bull; Variable-length keyword (<code>**kwargs</code>).
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 06 */
+        {
+          title: "06. Positional & Keyword Arguments",
+          tag: "Args & Return 1 of 7 • Types 1 & 2",
+          heading: "Positional (Order Matters) vs. Keyword (Name Matters)",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="positional_keyword.py"
+                code={`def format_metric(label, value, unit):
+    return f"{label}: {value} {unit}"
+
+# 1. Positional: matched strictly by order
+print(format_metric("Revenue", 120000, "INR"))
+
+# 2. Keyword: matched by parameter name (any order)
+print(format_metric(unit="INR", label="Cost", value=85000))
+
+# 3. Mixed: positional MUST come BEFORE keyword!
+print(format_metric("Profit", value=35000, unit="INR"))`}
+                output={`Revenue: 120000 INR\nCost: 85000 INR\nProfit: 35000 INR`}
+                error={`SyntaxError: positional argument follows keyword argument`} />
+              <div className="flex flex-col justify-center gap-3 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}>
+                  <strong className="text-sky-500 block mb-1">Positional Arguments</strong>
+                  Concise for 1–3 obvious inputs. Swapping order accidentally swaps meaning (e.g., passing <code>(previous, current)</code> backwards flips growth sign).
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <strong className="text-emerald-500 block mb-1">Keyword Arguments</strong>
+                  Self-documenting at the call site and independent of order — ideal for functions with many parameters or optional flags.
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-rose-500 ${c(dm)}`}>
+                  <strong className="text-rose-400 block mb-1">Ordering Rule</strong>
+                  In any call, all positional arguments come first, followed by keyword arguments. Passing a keyword before a positional raises <code>SyntaxError</code>.
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 07 */
+        {
+          title: "07. Default Parameters & Mutable Trap",
+          tag: "Args & Return 2 of 7 • Type 3",
+          heading: "Default Values & Avoiding the Mutable Default Trap",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="default_params.py"
+                code={`def calc_tax(amount, rate=0.18):
+    return round(amount * rate, 2)
+
+print("Default 18%:", calc_tax(1000))        # omits rate
+print("Custom 12%:",  calc_tax(1000, 0.12))  # overrides default
+
+# TRAP: Mutable default [] is created ONLY ONCE!
+def add_tag_bad(tag, bucket=[]):
+    bucket.append(tag); return bucket
+print("Bad 1:", add_tag_bad("East"))
+print("Bad 2:", add_tag_bad("North"))   # leaks 'East'!
+
+# SAFE FIX: Use None sentinel and create [] inside!
+def add_tag_good(tag, bucket=None):
+    if bucket is None:
+        bucket = []
+    bucket.append(tag); return bucket
+print("Good 1:", add_tag_good("East"), "| Good 2:", add_tag_good("North"))`}
+                output={`Default 18%: 180.0\nCustom 12%: 120.0\nBad 1: ['East']\nBad 2: ['East', 'North']\nGood 1: ['East'] | Good 2: ['North']`} />
+              <div className="flex flex-col justify-center gap-3 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 ${c(dm)}`}>
+                  <strong className="text-amber-400 block mb-1">Definition Rule</strong>
+                  Parameters with default values come <strong>after</strong> required non-default parameters (<code>def fn(a, b=10):</code> is valid; <code>def fn(a=10, b):</code> raises <code>SyntaxError</code>).
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-rose-500 ${c(dm)}`}>
+                  <strong className="text-rose-400 block mb-1">Why <code>bucket=[]</code> Leaks State</strong>
+                  Python evaluates default expressions once when <code>def</code> runs, not on every call. So every call without <code>bucket</code> mutates the exact same list object.
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <strong className="text-emerald-500 block mb-1">Safe Pattern</strong>
+                  Default to <code>None</code> for list, dict, or set parameters, then initialize a fresh container inside the function body.
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 08 */
+        {
+          title: "08. Variable-Length Positional (*args)",
+          tag: "Args & Return 3 of 7 • Type 4",
+          heading: "*args: Collecting Any Number of Positional Arguments",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="varargs_demo.py"
+                code={`def total_revenue(*amounts):
+    print("type:", type(amounts), "| args:", amounts)
+    return sum(amounts)
+
+print("Total 3:", total_revenue(1200, 1500, 900))
+print("Total 5:", total_revenue(1200, 1500, 900, 1800, 600))
+
+# Unpack an existing list into *args using '*'
+vals = [500, 750, 250]
+print("Unpacked:", total_revenue(*vals))`}
+                output={`type: <class 'tuple'> | args: (1200, 1500, 900)\nTotal 3: 3600\ntype: <class 'tuple'> | args: (1200, 1500, 900, 1800, 600)\nTotal 5: 6000\ntype: <class 'tuple'> | args: (500, 750, 250)\nUnpacked: 1500`} />
+              <div className="flex flex-col justify-center gap-3 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}>
+                  <strong className="text-sky-500 block mb-1">How <code>*args</code> Works</strong>
+                  The single star <code>*</code> packs extra positional arguments into an immutable <strong><code>tuple</code></strong> inside the function. The name <code>args</code> is a convention — any identifier works (like <code>*amounts</code>).
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <strong className="text-emerald-500 block mb-1">Packing vs. Unpacking with <code>*</code></strong>
+                  In a <code>def</code> header, <code>*amounts</code> <strong>packs</strong> inputs into a tuple. In a function call, <code>total_revenue(*vals)</code> <strong>unpacks</strong> a list/tuple into separate arguments.
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 09 */
+        {
+          title: "09. **kwargs & Full Signature Order",
+          tag: "Args & Return 4 of 7 • Type 5",
+          heading: "**kwargs (dict) & Combined Parameter Ordering",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="kwargs_demo.py"
+                code={`def build_record(rec_id, **fields):
+    print("type:", type(fields))
+    record = {"id": rec_id}
+    record.update(fields)
+    return record
+
+r = build_record("REC-101", region="East", amount=4500, paid=True)
+print("Record:", r)
+
+# Combined official Python parameter order:
+def full_signature(a, b=10, *args, **kwargs):
+    return a, b, args, kwargs
+
+print(full_signature(1, 2, 3, 4, region="East"))`}
+                output={`type: <class 'dict'>\nRecord: {'id': 'REC-101', 'region': 'East', 'amount': 4500, 'paid': True}\n(1, 2, (3, 4), {'region': 'East'})`} />
+              <div className="flex flex-col justify-between gap-3">
+                <table className="w-full border-collapse text-xs sm:text-sm flex-1">
+                  <thead><tr><th className={`border p-2.5 text-left ${th(dm)}`}>Order</th><th className={`border p-2.5 text-left ${th(dm)}`}>Parameter Kind</th><th className={`border p-2.5 text-center ${th(dm)}`}>Collected As</th></tr></thead>
+                  <tbody>
+                    <tr><td className={`border p-2.5 font-mono font-bold ${td(dm)}`}>1st</td><td className={`border p-2.5 font-mono text-sky-400 ${td(dm)}`}>a (required)</td><td className={`border p-2.5 text-center ${td(dm)}`}>single value</td></tr>
+                    <tr><td className={`border p-2.5 font-mono font-bold ${td(dm)}`}>2nd</td><td className={`border p-2.5 font-mono text-emerald-400 ${td(dm)}`}>b=10 (default)</td><td className={`border p-2.5 text-center ${td(dm)}`}>single value</td></tr>
+                    <tr><td className={`border p-2.5 font-mono font-bold ${td(dm)}`}>3rd</td><td className={`border p-2.5 font-mono text-amber-400 ${td(dm)}`}>*args</td><td className={`border p-2.5 text-center font-mono ${td(dm)}`}>tuple</td></tr>
+                    <tr><td className={`border p-2.5 font-mono font-bold ${td(dm)}`}>4th</td><td className={`border p-2.5 font-mono text-purple-400 ${td(dm)}`}>**kwargs</td><td className={`border p-2.5 text-center font-mono ${td(dm)}`}>dict</td></tr>
+                  </tbody>
+                </table>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-purple-500 text-xs ${c(dm)}`}>
+                  <strong>Double-Star Note:</strong> Use <code>**kwargs</code> for flexible optional attributes (metadata, styling options, extra columns) without changing the header every time.
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 10 */
+        {
+          title: "10. return vs. print() & Early Return",
+          tag: "Args & Return 5 of 7 • Notes PDF Table",
+          heading: "The return Statement: print() vs. return & Guard Clauses",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="print_vs_return.py"
+                code={`def add_print(a, b):
+    print(a + b)       # displays only; implicitly returns None
+
+def add_return(a, b):
+    return a + b       # sends value back to caller
+
+x = add_print(10, 5)
+y = add_return(10, 5)
+print("x is:", x, "| y + 10:", y + 10)
+
+# Early return guard clause (prevents ZeroDivisionError)
+def safe_divide(a, b):
+    if b == 0:
+        return None
+    return a / b
+print("10/2:", safe_divide(10, 2), "| 10/0:", safe_divide(10, 0))`}
+                output={`15\nx is: None | y + 10: 25\n10/2: 5.0 | 10/0: None`} />
+              <div className="flex flex-col justify-center gap-3">
+                <table className="w-full border-collapse text-xs sm:text-sm">
+                  <thead><tr><th className={`border p-2.5 text-left ${th(dm)}`}>Feature</th><th className={`border p-2.5 text-left ${th(dm)}`}>print()</th><th className={`border p-2.5 text-left ${th(dm)}`}>return</th></tr></thead>
+                  <tbody>
+                    <tr><td className={`border p-3 font-semibold ${td(dm)}`}>Purpose</td><td className={`border p-3 ${td(dm)}`}>Displays output on the screen for the user.</td><td className={`border p-3 ${td(dm)}`}>Sends a value back to the caller and exits the function.</td></tr>
+                    <tr><td className={`border p-3 font-semibold ${td(dm)}`}>Reusability</td><td className={`border p-3 ${td(dm)}`}>Result cannot be stored in a variable for further math.</td><td className={`border p-3 ${td(dm)}`}>Result can be stored, passed, and reused.</td></tr>
+                    <tr><td className={`border p-3 font-semibold ${td(dm)}`}>Default if omitted</td><td className={`border p-3 ${td(dm)}`}>—</td><td className={`border p-3 font-mono ${td(dm)}`}>Returns None</td></tr>
+                  </tbody>
+                </table>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-rose-500 text-xs ${c(dm)}`}>
+                  <strong>Execution Stops Immediately:</strong> Any code written after an executed <code>return</code> statement in the same block is unreachable and skipped.
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 11 */
+        {
+          title: "11. Multiple Return Values (Tuple)",
+          tag: "Args & Return 6 of 7 • Notes PDF Program 9.1",
+          heading: "Returning & Unpacking Multiple Values in One Statement",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="calculations.py (Notes PDF Program 9.1)"
+                code={`def calculations(a, b):
+    return a + b, a - b, a * b     # packed into a tuple!
+
+# Capture as a single tuple:
+packed = calculations(10, 5)
+print("Packed:", packed, type(packed))
+
+# Unpack directly into 3 variables (Day 7 concept!):
+add, sub, mul = calculations(10, 5)
+print("Add:", add, "Sub:", sub, "Mul:", mul)`}
+                output={`Packed: (15, 5, 50) <class 'tuple'>\nAdd: 15 Sub: 5 Mul: 50`} />
+              <div className="flex flex-col justify-center gap-3 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}>
+                  <strong className="text-sky-500 block mb-1">Always a Single Object</strong>
+                  Python functions technically return one object — separating values by commas packs them automatically into a <strong><code>tuple</code></strong>.
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <strong className="text-emerald-500 block mb-1">Unpacking vs. Dict Return</strong>
+                  Use tuple returns for 2–3 obvious values (<code>min_v, max_v</code>). When returning 4+ labeled metrics (count, total, avg, min, max), return a <strong><code>dict</code></strong> so names stay clear.
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 12 */
+        {
+          title: "12. Interactive Call & Return Tracer",
+          tag: "Args & Return 7 of 7 • Live Projector Visualizer",
+          heading: "Interactive Function Call, Argument Binding & Return Tracer",
+          render: (dm) => <CallArgTracer darkMode={dm} />
+        },
+
+        /* SLIDE 13 */
+        {
+          title: "13. Scope: Local vs. Global Variables",
+          tag: "Scope & Reuse 1 of 4 • Notes PDF Section 9.2",
+          heading: "Local vs. Global Scope & UnboundLocalError",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="scope_local_global.py"
+                code={`tax_rate = 0.18                 # GLOBAL (outside functions)
+
+def compute_tax(amount):
+    local_tax = amount * tax_rate   # reads global, writes local
+    return local_tax
+
+print("Tax:", compute_tax(1000))
+# print(local_tax)              # NameError outside function!
+
+# Trap: assigning to a global name makes it LOCAL!
+counter = 0
+def broken_inc():
+    counter += 1                # UnboundLocalError!`}
+                output={`Tax: 180.0`}
+                error={`NameError: name 'local_tax' is not defined  |  UnboundLocalError: local variable 'counter' referenced before assignment`} />
+              <div className="flex flex-col justify-center gap-3 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <strong className="text-emerald-500 block mb-1">Local Variable</strong>
+                  Created inside a function (including parameters). Accessible only inside that function and discarded once it returns.
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-purple-500 ${c(dm)}`}>
+                  <strong className="text-purple-400 block mb-1">Global Variable</strong>
+                  Created at the module level (outside all functions). Readable anywhere inside the file, including inside functions.
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-rose-500 ${c(dm)}`}>
+                  <strong className="text-rose-400 block mb-1">Why <code>counter += 1</code> Crashes</strong>
+                  <code>counter += 1</code> assigns to <code>counter</code>, so Python treats it as local throughout the function — before it has been given a local value.
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 14 */
+        {
+          title: "14. LEGB Rule & global Keyword",
+          tag: "Scope & Reuse 2 of 4 • Name Resolution",
+          heading: "The LEGB Lookup Order & When to Avoid global",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+              <div className="lg:col-span-6 flex flex-col gap-3 justify-between">
+                <CodeBlock darkMode={dm} grow={true} label="legb_and_global.py"
+                  code={`region = "Global"
+
+def outer():
+    region = "Enclosing"
+    def inner():
+        region = "Local"
+        return region
+    return inner(), region
+
+print("inner/outer:", outer(), "| global:", region)
+
+# Explicit global write (use sparingly!)
+total_calls = 0
+def track_call():
+    global total_calls
+    total_calls += 1
+
+track_call(); track_call()
+print("total_calls:", total_calls)`}
+                  output={`inner/outer: ('Local', 'Enclosing') | global: Global\ntotal_calls: 2`} />
+                <div className={`p-3 rounded-xl border border-l-4 border-l-amber-500 text-xs ${c(dm)}`}>
+                  <strong>Best Practice:</strong> Prefer <em>pure functions</em> (take inputs via parameters, send outputs via <code>return</code>) over mutating globals — easier to test and reuse.
+                </div>
+              </div>
+              <div className="lg:col-span-6 flex flex-col min-h-0">
+                <LEGBStackSVG darkMode={dm} />
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 15 */
+        {
+          title: "15. Docstrings, Type Hints & Reuse",
+          tag: "Scope & Reuse 3 of 4 • Syllabus Alignment",
+          heading: "Writing Self-Documenting Reusable Analytics Functions",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="reusable_summary.py"
+                code={`def summarize_sales(values: list[float]) -> dict:
+    """Return count, total, average, min, and max for numeric sales."""
+    count = len(values)
+    total = sum(values)
+    avg = round(total / count, 2) if count else 0.0
+    return {
+        "count": count,
+        "total": total,
+        "avg": avg,
+        "min": min(values),
+        "max": max(values),
+    }
+
+print(summarize_sales([1200, 1500, 900, 1800]))
+print(summarize_sales.__doc__)`}
+                output={`{'count': 4, 'total': 5400, 'avg': 1350.0, 'min': 900, 'max': 1800}\nReturn count, total, average, min, and max for numeric sales.`} />
+              <div className="flex flex-col justify-center gap-3 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}>
+                  <strong className="text-sky-500 block mb-1">Docstrings (<code>"""..."""</code>)</strong>
+                  Placed as the first statement inside <code>def</code>. Accessible via <code>fn.__doc__</code> and <code>help(fn)</code> in VS Code / Jupyter tooltips.
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <strong className="text-emerald-500 block mb-1">Type Hints (<code>values: list[float] -&gt; dict</code>)</strong>
+                  Document expected input and return types cleanly for readers and editors without blocking dynamic runtime execution.
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 ${c(dm)}`}>
+                  <strong className="text-amber-400 block mb-1">Syllabus Tie-In</strong>
+                  One concise helper like <code>summarize_sales()</code> replaces repeated <code>sum</code> / <code>len</code> / <code>min</code> / <code>max</code> blocks across every report.
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 16 */
+        {
+          title: "16. Lambda (Anonymous) Functions",
+          tag: "Scope & Reuse 4 of 4 • Notes PDF Section 9.2",
+          heading: "One-Line Anonymous Functions: lambda args: expression",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="lambda_demo.py"
+                code={`# 1. Basic lambdas (Notes PDF examples)
+square = lambda x: x * x
+cube   = lambda n: n ** 3
+print("square(4):", square(4), "| cube(3):", cube(3))
+
+# 2. Sort tuples/dicts using lambda as key
+regions = [("East", 120), ("North", 95), ("South", 140)]
+by_rev = sorted(regions, key=lambda r: r[1], reverse=True)
+print("Sorted desc:", by_rev)
+
+# 3. With filter() and map()
+nums = [1200, 400, 1800, 300, 950]
+above_1k = list(filter(lambda v: v >= 1000, nums))
+scaled   = list(map(lambda v: v // 100, nums))
+print("filter:", above_1k, "| map:", scaled)`}
+                output={`square(4): 16 | cube(3): 27\nSorted desc: [('South', 140), ('East', 120), ('North', 95)]\nfilter: [1200, 1800] | map: [12, 4, 18, 3, 9]`} />
+              <div className="flex flex-col justify-between gap-3">
+                <table className="w-full border-collapse text-xs sm:text-sm flex-1">
+                  <thead><tr><th className={`border p-2.5 text-left ${th(dm)}`}>Feature</th><th className={`border p-2.5 text-left ${th(dm)}`}>def Function</th><th className={`border p-2.5 text-left ${th(dm)}`}>lambda Function</th></tr></thead>
+                  <tbody>
+                    <tr><td className={`border p-2.5 font-semibold ${td(dm)}`}>Name</td><td className={`border p-2.5 ${td(dm)}`}>Named</td><td className={`border p-2.5 ${td(dm)}`}>Anonymous</td></tr>
+                    <tr><td className={`border p-2.5 font-semibold ${td(dm)}`}>Body size</td><td className={`border p-2.5 ${td(dm)}`}>Multiple statements</td><td className={`border p-2.5 ${td(dm)}`}>Single expression only</td></tr>
+                    <tr><td className={`border p-2.5 font-semibold ${td(dm)}`}>Return</td><td className={`border p-2.5 ${td(dm)}`}>Explicit <code>return</code></td><td className={`border p-2.5 ${td(dm)}`}>Implicit (auto-returns)</td></tr>
+                    <tr><td className={`border p-2.5 font-semibold ${td(dm)}`}>Best for</td><td className={`border p-2.5 ${td(dm)}`}>Core reusable logic</td><td className={`border p-2.5 ${td(dm)}`}>Short inline callbacks</td></tr>
+                  </tbody>
+                </table>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-purple-500 text-xs ${c(dm)}`}>
+                  <strong>Readability Tip:</strong> If a <code>lambda</code> needs complex conditions or exceeds one short line, switch to a normal <code>def</code> function instead.
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 17 */
+        {
+          title: "17. Recursion Fundamentals",
+          tag: "Recursion & Wrap-Up 1 of 6 • Notes PDF Section 9.2",
+          heading: "Recursion: Base Case, Recursive Case & Stopping Safely",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="recursion_factorial.py (Notes PDF Program 9.1)"
+                code={`def factorial(n):
+    # 1. BASE CASE — stops recursion!
+    if n == 0 or n == 1:
+        return 1
+    # 2. RECURSIVE CASE — shrinks problem toward base case
+    return n * factorial(n - 1)
+
+print("factorial(5):", factorial(5))
+print("factorial(6):", factorial(6))
+
+# Trap: forgetting the base case causes infinite calls!
+# def endless(): return endless()  --> RecursionError`}
+                output={`factorial(5): 120\nfactorial(6): 720`}
+                error={`RecursionError: maximum recursion depth exceeded`} />
+              <div className="flex flex-col justify-center gap-3 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-amber-500 ${c(dm)}`}>
+                  <strong className="text-amber-400 block mb-1">1. Base Case (Exit Condition)</strong>
+                  The simplest input that returns an answer directly without calling itself (<code>n == 0 or n == 1 &rarr; 1</code>).
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}>
+                  <strong className="text-sky-500 block mb-1">2. Recursive Case (Progress Step)</strong>
+                  Calls the same function with a strictly smaller input (<code>n - 1</code>) so it moves toward the base case.
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <strong className="text-emerald-500 block mb-1">Recursion vs. Loop</strong>
+                  Python generally prefers <code>for</code> / <code>while</code> loops for simple counting (no stack limit overhead). Recursion shines on tree/nested structures (folders, nested JSON).
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 18 */
+        {
+          title: "18. Recursion Call Stack Diagram",
+          tag: "Recursion & Wrap-Up 2 of 6 • Visual Trace",
+          heading: "How factorial(5) Pushes & Unwinds on the Call Stack",
+          render: (dm) => (
+            <div className="flex flex-col gap-3.5 h-full justify-between">
+              <FactorialStackSVG darkMode={dm} />
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 shrink-0 text-xs sm:text-sm">
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}>
+                  <strong className="text-sky-500">LIFO Memory Stack:</strong> Each call waits paused until the inner call finishes and sends its return value back.
+                </div>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-amber-500 ${c(dm)}`}>
+                  <strong className="text-amber-400">Trace Formula:</strong> <code>5 * factorial(4)</code> &rarr; <code>5 * 4 * 3 * 2 * 1 = 120</code>.
+                </div>
+                <div className={`p-3.5 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <strong className="text-emerald-500">Depth Limit:</strong> Python caps recursion depth (around 1,000 frames by default) to prevent exhausting memory.
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 19 */
+        {
+          title: "19. Interactive Recursion Tracer",
+          tag: "Recursion & Wrap-Up 3 of 6 • Live Projector Visualizer",
+          heading: "Interactive Call Stack Step Tracer (factorial(n))",
+          render: (dm) => <RecursionStackTracer darkMode={dm} />
+        },
+
+        /* SLIDE 20 */
+        {
+          title: "20. First-Class Functions & Composition",
+          tag: "Recursion & Wrap-Up 4 of 6 • Reusable Design",
+          heading: "Calling Functions Inside Functions & Passing Functions",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full items-stretch">
+              <CodeBlock darkMode={dm} grow={true} label="composition_and_callbacks.py"
+                code={`# 1. Function composition (small helpers working together)
+def clean_text(s):
+    return s.strip().replace("_", " ").title()
+
+def summarize_pair(label, value):
+    return f"{clean_text(label)} = {value:,}"
+
+print(summarize_pair("  east_region ", 120000))
+
+# 2. First-class functions (pass a function as an argument!)
+def apply_metric(values, func):
+    return func(values)
+
+print("max via fn:", apply_metric([1200, 1500, 900], max))
+print("sum via fn:", apply_metric([1200, 1500, 900], sum))`}
+                output={`East Region = 120,000\nmax via fn: 1500\nsum via fn: 3600`} />
+              <div className="flex flex-col justify-center gap-3 text-sm">
+                <div className={`p-4 rounded-xl border border-l-4 border-l-sky-500 ${c(dm)}`}>
+                  <strong className="text-sky-500 block mb-1">Functions Are Objects</strong>
+                  In Python, functions can be stored in variables, kept in dicts/lists, returned from other functions, or passed as arguments (no <code>()</code> when passing the function itself).
+                </div>
+                <div className={`p-4 rounded-xl border border-l-4 border-l-emerald-500 ${c(dm)}`}>
+                  <strong className="text-emerald-500 block mb-1">Why This Matters in Phase 2</strong>
+                  Passing functions powers <code>sorted(key=...)</code>, <code>map()</code>, <code>filter()</code>, and Pandas <code>.apply(clean_text)</code> on Day 18!
+                </div>
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 21 */
+        {
+          title: "21. 8 Common Function Pitfalls & Fixes",
+          tag: "Recursion & Wrap-Up 5 of 6 • Debugging Reference",
+          heading: "8 Frequent Beginner Function Mistakes to Avoid",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+              <div className="lg:col-span-7 flex flex-col min-h-0">
+                <table className="w-full border-collapse text-xs h-full">
+                  <thead><tr><th className={`border p-2 text-left ${th(dm)}`}>Pitfall</th><th className={`border p-2 text-left ${th(dm)}`}>Result / Error</th><th className={`border p-2 text-left ${th(dm)}`}>Fix</th></tr></thead>
+                  <tbody>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>1. Using print() not return</td><td className={`border p-2 ${td(dm)}`}>Caller receives <code>None</code></td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>Use return expr</td></tr>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>2. Forgetting () on call</td><td className={`border p-2 ${td(dm)}`}>Returns function ref</td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>Call fn()</td></tr>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>3. Mutable default =[]</td><td className={`border p-2 ${td(dm)}`}>State leaks across calls</td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>Default to None</td></tr>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>4. fn(a=1, 2)</td><td className={`border p-2 ${td(dm)}`}><code>SyntaxError</code></td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>Positional before kw</td></tr>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>5. def fn(a=1, b):</td><td className={`border p-2 ${td(dm)}`}><code>SyntaxError</code></td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>Required before default</td></tr>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>6. counter += 1 in fn</td><td className={`border p-2 ${td(dm)}`}><code>UnboundLocalError</code></td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>Pass &amp; return value</td></tr>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>7. Missing base case</td><td className={`border p-2 ${td(dm)}`}><code>RecursionError</code></td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>Add stopping if-branch</td></tr>
+                    <tr><td className={`border p-2 font-mono text-rose-400 ${td(dm)}`}>8. Code after return</td><td className={`border p-2 ${td(dm)}`}>Unreachable dead code</td><td className={`border p-2 font-mono text-emerald-400 ${td(dm)}`}>Move before return</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div className="lg:col-span-5 flex flex-col gap-3 justify-between">
+                <CodeBlock darkMode={dm} grow={true} label="missing_parentheses.py"
+                  code={`def get_rate():
+    return 0.18
+
+print(get_rate)     # function object (NOT 0.18!)
+print(get_rate())   # actually calls it -> 0.18`}
+                  output={`<function get_rate at 0x...>\n0.18`} />
+                <CodeBlock darkMode={dm} grow={true} label="unreachable_code.py"
+                  code={`def total_plus_fee(amt):
+    return amt + 50
+    print("Never runs!")   # dead code after return!`} />
+              </div>
+            </div>
+          )
+        },
+
+        /* SLIDE 22 */
+        {
+          title: "22. Cheat Sheet, Interview Q&As & Day 10",
+          tag: "Recursion & Wrap-Up 6 of 6 • Complete Wrap-Up",
+          heading: "Quick Syntax Card, 7 Interview Q&As & Day 10 Preview",
+          render: (dm) => (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full items-stretch">
+              <div className="lg:col-span-8 flex flex-col gap-2.5 justify-between">
+                <div className="text-[11px] font-mono font-bold text-sky-500 uppercase">Key Day 9 Interview Questions (Notes PDF Page 26)</div>
+                <table className="w-full border-collapse text-xs flex-1">
+                  <thead><tr><th className={`border p-2 text-left ${th(dm)}`}>Question</th><th className={`border p-2 text-left ${th(dm)}`}>Crisp Answer</th></tr></thead>
+                  <tbody>
+                    <tr><td className={`border p-2 font-semibold ${td(dm)}`}>1. What is a function?</td><td className={`border p-2 ${td(dm)}`}>Reusable block of code defined with <code>def</code> for a specific task.</td></tr>
+                    <tr><td className={`border p-2 font-semibold ${td(dm)}`}>2. Parameters vs. arguments?</td><td className={`border p-2 ${td(dm)}`}>Parameters are in <code>def</code>; arguments are values passed in the call.</td></tr>
+                    <tr><td className={`border p-2 font-semibold ${td(dm)}`}>3. What are *args and **kwargs?</td><td className={`border p-2 ${td(dm)}`}><code>*args</code> collects extra positional values (<code>tuple</code>); <code>**kwargs</code> collects keyword pairs (<code>dict</code>).</td></tr>
+                    <tr><td className={`border p-2 font-semibold ${td(dm)}`}>4. print() vs. return?</td><td className={`border p-2 ${td(dm)}`}><code>print()</code> displays output; <code>return</code> sends a reusable value back to caller.</td></tr>
+                    <tr><td className={`border p-2 font-semibold ${td(dm)}`}>5. What is a lambda function?</td><td className={`border p-2 ${td(dm)}`}>Small anonymous one-line function defined using <code>lambda</code>.</td></tr>
+                    <tr><td className={`border p-2 font-semibold ${td(dm)}`}>6. What is recursion?</td><td className={`border p-2 ${td(dm)}`}>A function calling itself until a base condition stops it.</td></tr>
+                    <tr><td className={`border p-2 font-semibold ${td(dm)}`}>7. What is a local variable?</td><td className={`border p-2 ${td(dm)}`}>Defined inside a function and accessible only inside that function.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="lg:col-span-4 flex flex-col justify-between gap-3">
+                <div className={`p-3.5 rounded-xl border text-[11px] font-mono leading-relaxed ${c(dm)}`}>
+                  <div className="text-sky-400 font-bold uppercase mb-1">Syntax Cheat Sheet</div>
+                  def fn(a, b=10, *args, **kwargs):<br />
+                  &nbsp;&nbsp;&nbsp;&nbsp;"""Docstring"""<br />
+                  &nbsp;&nbsp;&nbsp;&nbsp;return a, b<br /><br />
+                  <span className="text-amber-400 font-bold">Lambda:</span> lambda x: x * x<br />
+                  <span className="text-purple-400 font-bold">Scope Order:</span> L &rarr; E &rarr; G &rarr; B
+                </div>
+                <div className={`p-5 rounded-xl border border-l-4 border-l-emerald-500 flex-1 flex flex-col justify-center gap-2 ${c(dm)}`}>
+                  <div className="font-mono font-bold text-emerald-500 text-xs uppercase tracking-wider">Next: Day 10</div>
+                  <p className="font-mono text-sm text-emerald-400">10_revision_and_mini_project_1.ipynb</p>
+                  <p className="text-xs opacity-90"><strong>Syllabus:</strong> Revision and basic data problem-solving &bull; <strong>Mini Project 1:</strong> Python-Based Sales Summary and Report.</p>
+                </div>
+              </div>
+            </div>
+          )
+        }
+      ];
+
+      return <DeckShell slides={slides} brandLabel="DAY 9 • FUNCTIONS" footerText="Data Analytics Using Python & Power BI • Day 9 (Detailed Theory)" />;
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<Day9App />);
+  </script>
+</body>
+</html>
