@@ -33,3 +33,5 @@ build/
 .idea/
 .DS_Store
 Thumbs.db
+
+datasets/data_jobs.csv
